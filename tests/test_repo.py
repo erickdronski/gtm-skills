@@ -479,6 +479,18 @@ class TestSecurityPolicy(unittest.TestCase):
         self.assertIn("**Formula evaluation.**", self.policy)
         self.assertIn("`tests/test_expr.py`", self.policy)
 
+    def test_the_formula_whitelist_is_stated_exactly(self):
+        """The policy said six functions while the whitelist had seven; it
+        must name the whole attack surface it describes."""
+        from gtmkit.expr import FUNCTIONS
+
+        words = {5: "five", 6: "six", 7: "seven", 8: "eight", 9: "nine", 10: "ten"}
+        names = ", ".join("`%s`" % name for name in sorted(FUNCTIONS))
+        self.assertIn(
+            "a fixed list of %s math functions (%s)" % (words[len(FUNCTIONS)], names),
+            " ".join(self.policy.split()),
+        )
+
 
 class TestPluginManifests(unittest.TestCase):
     def test_plugin_json_is_valid(self):
