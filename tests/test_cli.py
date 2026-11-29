@@ -522,6 +522,51 @@ class TestUnreadableInput(unittest.TestCase):
             with self.subTest(case=name):
                 self.assert_one_line(argv, "%s is not UTF-8 text" % path)
 
+    def test_utf16_without_a_byte_order_mark(self):
+        """UTF-16 without a byte-order mark decodes as UTF-8 full of NULs, so
+        the decoder never objected: on Python 3.9 the CSV inputs ended in a
+        traceback, and on 3.11 and later they misread the file."""
+
+        def bad(*parts):
+            source = parts[0] if len(parts) == 1 else example(*parts)
+            name = "utf16le-" + os.path.basename(source)
+            target = os.path.join(self.tmp.name, name)
+            with open(source, encoding="utf-8") as handle:
+                text = handle.read()
+            with open(target, "wb") as handle:
+                handle.write(text.encode("utf-16-le"))
+            return target
+
+        for name, argv in self.cases(bad).items():
+            path = next(a for a in argv if os.path.basename(a).startswith("utf16le-"))
+            with self.subTest(case=name):
+                self.assert_one_line(
+                    argv, "%s is not UTF-8 text: %s" % (path, cli.NUL_TEXT)
+                )
+
+    def test_a_csv_the_csv_module_cannot_parse(self):
+        """A field over the csv module's size limit raised _csv.Error from
+        inside the analysis; it is now the analysis's own one-line error."""
+
+        def bad(*parts):
+            source = parts[0] if len(parts) == 1 else example(*parts)
+            target = os.path.join(self.tmp.name, "huge-" + os.path.basename(source))
+            with open(source, encoding="utf-8") as handle:
+                header = handle.readline()
+            with open(target, "w", encoding="utf-8", newline="") as handle:
+                handle.write(header + "x" * 200000 + "\n")
+            return target
+
+        csv_inputs = ("pricing --responses", "scoring --records", "pipeline records")
+        cases = {k: v for k, v in self.cases(bad).items() if k in csv_inputs}
+        self.assertEqual(sorted(cases), sorted(csv_inputs))
+        for name, argv in cases.items():
+            path = next(a for a in argv if os.path.basename(a).startswith("huge-"))
+            with self.subTest(case=name):
+                self.assert_one_line(
+                    argv, "%s is not valid CSV: field larger than field limit" % path
+                )
+
     def test_a_directory(self):
         folder = os.path.join(self.tmp.name, "a folder")
         os.mkdir(folder)

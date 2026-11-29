@@ -13,8 +13,9 @@ email, a PDF, or a web page — untrusted input by any reasonable definition.
 expressions evaluated at runtime. They are therefore parsed to an AST and
 walked against a whitelist (`gtmkit/expr.py`). `eval` is never used. Attribute
 access, subscripting, imports, lambdas, string literals, and any function
-outside a fixed list of six math builtins are hard errors, and exponents are
-capped to prevent CPU exhaustion. `tests/test_expr.py` contains a test for each
+outside a fixed list of seven math functions (`abs`, `ceil`, `floor`, `max`,
+`min`, `round`, `sqrt`) are hard errors, and exponents are capped to prevent
+CPU exhaustion. `tests/test_expr.py` contains a test for each
 of these; every one corresponds to something `eval` would have executed.
 
 **The HTML report.** `gtmkit valuecase --format html` writes a file meant to be

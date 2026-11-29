@@ -64,7 +64,7 @@ import sys
 from typing import Any, Dict, List, Mapping, Optional, Sequence, Tuple
 
 from . import finance
-from .cli import emit
+from .cli import NUL_TEXT, emit
 from .evidence import (
     EvidenceError,
     Input,
@@ -1055,7 +1055,10 @@ def load_spec(path: str) -> ValueCase:
     """Read and validate a spec file from disk."""
     try:
         with open(path, "r", encoding="utf-8") as handle:
-            raw = json.load(handle)
+            text = handle.read()
+        if "\x00" in text:
+            raise SpecError("%s is not UTF-8 text: %s" % (path, NUL_TEXT))
+        raw = json.loads(text)
     except FileNotFoundError:
         raise SpecError("no such spec file: %s" % path)
     except json.JSONDecodeError as exc:

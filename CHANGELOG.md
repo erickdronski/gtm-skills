@@ -4,6 +4,18 @@ All notable changes to this project are documented here. Format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); versions follow
 [semantic versioning](https://semver.org/spec/v2.0.0.html).
 
+## [0.4.2] — 2026-11-29
+
+- An input saved as UTF-16 without a byte-order mark decodes as UTF-8 with a
+  NUL beside every character, so it was never rejected. On Python 3.9 the CSV
+  inputs (`pricing --responses`, `scoring --records`, the `pipeline` records)
+  ended in a traceback, and on 3.11 and later they misread the file. Every
+  analysis now reports such a file as not UTF-8 text in one line and exits 2,
+  and so it does for a CSV file the `csv` module cannot parse.
+- SECURITY.md said formulas may call six functions. There are seven (`abs`,
+  `ceil`, `floor`, `max`, `min`, `round`, `sqrt`); the policy names them all,
+  and a test keeps it in step with `gtmkit/expr.py`.
+
 ## [0.4.1] — 2026-11-24
 
 - A funnel with zero reachable audience reports the positive target as unreachable
