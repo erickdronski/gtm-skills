@@ -161,6 +161,17 @@ class TestFunnel(unittest.TestCase):
                 cost_stage="nope",
             )
 
+    def test_rejects_duplicate_stage_names(self):
+        stages = [parse_stage("a:0.5"), parse_stage("a:0.1")]
+        with self.assertRaises(FunnelError) as ctx:
+            plan(10000, 1000, stages, cost_per_unit=1, cost_stage="a")
+        self.assertIn("stage 'a' appears more than once", str(ctx.exception))
+
+    def test_rejects_a_cost_stage_without_a_cost(self):
+        with self.assertRaises(FunnelError) as ctx:
+            plan(10000, 1000, self.stages(), cost_stage="visit")
+        self.assertIn("without a cost", str(ctx.exception))
+
     def test_rejects_zero_acv(self):
         with self.assertRaises(FunnelError):
             plan(1_000_000, 0, self.stages())

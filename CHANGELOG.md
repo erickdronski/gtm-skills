@@ -66,6 +66,9 @@ All notable changes to this project are documented here. Format follows
 
 ### Fixed
 
+- The funnel accepted the same stage name twice, and `--cost-stage` priced
+  the first one; `--cost-stage` without `--cost-per-unit` or `--cpm` was
+  ignored. Both are now input errors (exit 2).
 - A pricing sample with no variation (every answer the same price, or every
   respondent giving the same four answers) was diagnosed as "two distinct
   segments". The interpretation now says what it is and what to check.

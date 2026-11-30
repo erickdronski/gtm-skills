@@ -116,6 +116,18 @@ def plan(
         )
     if not (0 < win_rate <= 1):
         raise FunnelError("win_rate must be above 0 and at most 1")
+    names = [stage.name for stage in stages]
+    repeated = next((name for name in names if names.count(name) > 1), None)
+    if repeated is not None:
+        # A cost stage named twice silently priced the first one.
+        raise FunnelError(
+            "stage %r appears more than once; give each stage its own name" % repeated
+        )
+    if cost_stage is not None and cost_per_unit is None:
+        raise FunnelError(
+            "cost_stage %r was given without a cost; pass --cost-per-unit or "
+            "--cpm, or drop --cost-stage (it would otherwise be ignored)" % cost_stage
+        )
 
     exact_deals = target_revenue / acv
     if not 0 < exact_deals < math.inf:
