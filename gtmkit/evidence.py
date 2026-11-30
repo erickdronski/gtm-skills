@@ -36,6 +36,8 @@ import math
 import re
 from typing import Any, Dict, Iterable, List, Mapping, Optional, Sequence
 
+from .numbers import is_finite
+
 __all__ = [
     "CONFIDENCE_LEVELS",
     "MIN_SOURCE_CHARS",
@@ -179,7 +181,7 @@ def validate_input(name: str, raw: Mapping[str, Any]) -> Input:
     if isinstance(value, bool) or not isinstance(value, (int, float)):
         raise EvidenceError("input %r has a non-numeric value %r" % (name, value))
 
-    if not math.isfinite(value):
+    if not is_finite(value):
         raise EvidenceError("input %r must have a finite value" % name)
 
     confidence = str(raw.get("confidence", "")).strip().lower()
@@ -221,7 +223,7 @@ def validate_input(name: str, raw: Mapping[str, Any]) -> Input:
             raise EvidenceError(
                 "input %r has non-numeric %s %r" % (name, bound_name, bound)
             )
-        if bound is not None and not math.isfinite(bound):
+        if bound is not None and not is_finite(bound):
             raise EvidenceError("input %r must have a finite %s" % (name, bound_name))
     if low is not None and high is not None and low > high:
         raise EvidenceError("input %r has low (%r) above high (%r)" % (name, low, high))
@@ -276,7 +278,7 @@ def grade_evidence(
         if (
             isinstance(value, bool)
             or not isinstance(value, (int, float))
-            or not math.isfinite(value)
+            or not is_finite(value)
         ):
             raise EvidenceError("evidence contributions must be finite numbers")
         pairs.append((confidence, abs(float(value))))

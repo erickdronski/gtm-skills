@@ -47,14 +47,13 @@ from __future__ import annotations
 import argparse
 import csv
 import json
-import math
 import re
 import sys
 from typing import Any, Dict, List, Mapping, Optional, Sequence, Tuple
 
-from .cli import emit, open_input
+from .cli import emit, load_json, open_input
 from .fmt import fmt_pct, table
-from .numbers import NumberError, parse_number
+from .numbers import NumberError, is_finite, parse_number
 
 __all__ = [
     "Rubric",
@@ -138,13 +137,22 @@ class Criterion:
     )
 
     def __init__(self, raw: Mapping[str, Any], scale: float) -> None:
+        if not isinstance(raw, Mapping):
+            raise RubricError("each criterion must be an object, got %r" % (raw,))
         self.id = str(raw.get("id") or "").strip()
         if not self.id:
             raise RubricError("every criterion needs an 'id'")
         self.label = str(raw.get("label") or self.id)
         weight = raw.get("weight", 1)
-        if isinstance(weight, bool) or not isinstance(weight, (int, float)):
-            raise RubricError("criterion %r has a non-numeric weight" % self.id)
+        if (
+            isinstance(weight, bool)
+            or not isinstance(weight, (int, float))
+            or not is_finite(weight)
+        ):
+            raise RubricError(
+                "criterion %r has weight %r; a weight is a finite number"
+                % (self.id, weight)
+            )
         if weight <= 0:
             raise RubricError(
                 "criterion %r has weight %r; drop it from the rubric rather "
@@ -173,6 +181,17 @@ class Criterion:
                     raise RubricError(
                         "criterion %r has a malformed band: %r" % (self.id, band)
                     )
+                for edge in ("min", "max"):
+                    bound = band.get(edge)
+                    if bound is not None and (
+                        isinstance(bound, bool)
+                        or not isinstance(bound, (int, float))
+                        or not is_finite(bound)
+                    ):
+                        raise RubricError(
+                            "criterion %r has a band whose %r is %r; band edges "
+                            "are finite numbers" % (self.id, edge, bound)
+                        )
                 parsed.append(
                     {
                         "min": band.get("min"),
@@ -270,6 +289,41 @@ class Criterion:
         return self.map.get(key, self.default), None
 
 
+def _check_disqualifier_value(item: Mapping[str, Any]) -> Mapping[str, Any]:
+    """Refuse a disqualifier ``value`` its operator cannot compare against.
+
+    A missing value raised a KeyError traceback, and a value of the wrong type
+    was worse: a text threshold for "<" never matched (the comparison error
+    was swallowed), and a string for "in" was searched letter by letter.
+    """
+    field, op = item["field"], item["op"]
+    if "value" not in item:
+        raise RubricError("disqualifier on %r needs a 'value' to compare with" % field)
+    value = item["value"]
+    if op in ("in", "not in"):
+        if not isinstance(value, list) or not value:
+            raise RubricError(
+                "disqualifier on %r uses %r, so 'value' must be a non-empty array, "
+                "got %r" % (field, op, value)
+            )
+    elif op in ("<", "<=", ">", ">="):
+        if (
+            isinstance(value, bool)
+            or not isinstance(value, (int, float))
+            or not is_finite(value)
+        ):
+            raise RubricError(
+                "disqualifier on %r uses %r, so 'value' must be a finite number, "
+                "got %r" % (field, op, value)
+            )
+    elif isinstance(value, (list, dict)) or value is None:
+        raise RubricError(
+            "disqualifier on %r uses %r, so 'value' must be a single value, got %r"
+            % (field, op, value)
+        )
+    return item
+
+
 def _check_score(value: Any, scale: float, criterion_id: str) -> float:
     if isinstance(value, bool) or not isinstance(value, (int, float)):
         raise RubricError(
@@ -298,6 +352,8 @@ class Rubric:
         scale = raw.get("scale", 5)
         if isinstance(scale, bool) or not isinstance(scale, (int, float)) or scale <= 0:
             raise RubricError("'scale' must be a positive number")
+        if not is_finite(scale):
+            raise RubricError("'scale' must be a finite positive number")
         self.scale = float(scale)
 
         criteria = raw.get("criteria")
@@ -337,7 +393,7 @@ class Rubric:
                     "without a stated reason looks like a bug to whoever "
                     "reviews the list." % field
                 )
-            self.disqualifiers.append(item)
+            self.disqualifiers.append(_check_disqualifier_value(item))
 
         # Below this share of scoring weight, a record is not ranked at all.
         # It is held out as "research this first", because a fit score built on
@@ -410,7 +466,7 @@ def _parse_tiers(raw: Any) -> List[Dict[str, Any]]:
         if (
             isinstance(low, bool)
             or not isinstance(low, (int, float))
-            or not math.isfinite(low)
+            or not is_finite(low)
             or not 0 <= low <= 1
         ):
             raise RubricError(
@@ -732,7 +788,7 @@ def load_records(path: str) -> List[Dict[str, Any]]:
     """Load records from CSV or JSON, inferring from the extension."""
     if path.lower().endswith(".json"):
         with open_input(path, RubricError) as handle:
-            data = json.load(handle)
+            data = load_json(handle, path, RubricError)
         if isinstance(data, dict):
             data = data.get("records", [])
         if not isinstance(data, list):
@@ -740,6 +796,12 @@ def load_records(path: str) -> List[Dict[str, Any]]:
                 "%s must contain a JSON array of records (or an object with a "
                 "'records' array)" % path
             )
+        for number, record in enumerate(data, start=1):
+            if not isinstance(record, dict):
+                raise RubricError(
+                    "%s: record %d is %r, not an object of field values"
+                    % (path, number, record)
+                )
         return data
     with open_input(path, RubricError, "utf-8-sig", "") as handle:
         return list(csv.DictReader(handle))
@@ -766,7 +828,7 @@ def main(argv: Optional[Sequence[str]] = None, prog: Optional[str] = None) -> in
 
     try:
         with open_input(args.rubric, RubricError) as handle:
-            rubric = Rubric(json.load(handle))
+            rubric = Rubric(load_json(handle, args.rubric, RubricError))
         records = load_records(args.records)
     except FileNotFoundError as exc:
         sys.stderr.write("file not found: %s\n" % exc.filename)

@@ -47,6 +47,19 @@ All notable changes to this project are documented here. Format follows
 
 ### Fixed
 
+- **Tracebacks on hostile input.** Each of these now prints one line naming
+  the problem and exits 2: a formula that fails only at a range bound (the
+  square root of a negative, a power too large for a float, `floor` of
+  infinity, a complex result compared with a number), a formula longer than
+  2,000 characters or nested more than 100 levels, a NUL in a formula, an
+  input value, range bound, ramp or cost entry of 400 digits, JSON nested
+  100,000 levels deep (in every analysis), a rubric band edge that is text, a
+  criterion that is not an object, a disqualifier without a `value` or with
+  one its operator cannot compare against (a text threshold for `<` used to
+  never match, and a text value for `in` was searched letter by letter), a
+  rubric `scale` or weight too large to represent, and JSON records that are
+  not objects (`scoring` and `pipeline`). A pipeline amount of `1e200`, which
+  overflowed the forecast's variance, is excluded as too large.
 - **Non-finite numbers were accepted and printed.** `pipeline --target nan`
   printed `£nan — £0 closed, £nan to go` and exited 0, `--target inf` printed
   `£infB`, and a deal `amount` of `NaN` or `Infinity` printed `$nan` or

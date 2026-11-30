@@ -64,7 +64,7 @@ import sys
 from typing import Any, Dict, List, Mapping, Optional, Sequence, Tuple
 
 from . import finance
-from .cli import NUL_TEXT, emit
+from .cli import NUL_TEXT, emit, load_json
 from .evidence import (
     EvidenceError,
     Input,
@@ -74,6 +74,7 @@ from .evidence import (
 )
 from .expr import ExpressionError, evaluate, referenced_names
 from .fmt import fmt_currency, fmt_multiple, fmt_pct, fmt_periods, table
+from .numbers import is_finite
 
 __all__ = [
     "SpecError",
@@ -1024,7 +1025,7 @@ def _build_driver(
     for value in ramp:
         if isinstance(value, bool) or not isinstance(value, (int, float)):
             raise SpecError("driver %r ramp contains a non-number" % driver_id)
-        if not math.isfinite(value):
+        if not is_finite(value):
             raise SpecError("driver %r ramp contains a non-finite value" % driver_id)
         if value < 0:
             raise SpecError("driver %r ramp contains a negative value" % driver_id)
@@ -1086,7 +1087,7 @@ def _build_cost(raw: Any, index: int, horizon: int, seen_ids: set) -> CostLine:
     for value in schedule:
         if isinstance(value, bool) or not isinstance(value, (int, float)):
             raise SpecError("cost %r schedule contains a non-number" % cost_id)
-        if not math.isfinite(value):
+        if not is_finite(value):
             raise SpecError("cost %r schedule contains a non-finite value" % cost_id)
         if value < 0:
             raise SpecError(
@@ -1109,7 +1110,7 @@ def load_spec(path: str) -> ValueCase:
             text = handle.read()
         if "\x00" in text:
             raise SpecError("%s is not UTF-8 text: %s" % (path, NUL_TEXT))
-        raw = json.loads(text)
+        raw = load_json(text, path, SpecError)
     except FileNotFoundError:
         raise SpecError("no such spec file: %s" % path)
     except json.JSONDecodeError as exc:

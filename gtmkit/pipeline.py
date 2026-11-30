@@ -38,7 +38,7 @@ import re
 import sys
 from typing import Any, Dict, List, Mapping, Optional, Sequence, Tuple
 
-from .cli import emit, finite_number, open_input
+from .cli import emit, finite_number, load_json, open_input
 from .evidence import EvidenceError, grade_evidence, validate_input
 from .fmt import fmt_currency, fmt_pct, table
 from .numbers import MAX_MAGNITUDE, NumberError, parse_number
@@ -1243,7 +1243,7 @@ def main(argv: Optional[Sequence[str]] = None, prog: Optional[str] = None) -> in
     try:
         if args.stages:
             with open_input(args.stages, PipelineError) as handle:
-                model = load_stage_model(json.load(handle))
+                model = load_stage_model(load_json(handle, args.stages, PipelineError))
         else:
             model = default_stage_model()
         if args.currency:

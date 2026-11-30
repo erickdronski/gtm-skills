@@ -42,7 +42,7 @@ import sys
 from importlib import resources
 from typing import Any, Dict, List, Mapping, Optional, Sequence, Tuple
 
-from .cli import emit, open_input
+from .cli import emit, load_json, open_input
 from .evidence import MIN_SOURCE_CHARS, weasel_phrases
 from .fmt import fmt_currency, fmt_pct, table
 from .numbers import NumberError, parse_number
@@ -337,7 +337,7 @@ def load_rubric(path: Optional[str] = None) -> QualificationRubric:
         except FileNotFoundError:
             raise QualifyError("no such rubric file: %s" % target)
     try:
-        raw = json.loads(text)
+        raw = load_json(text, target, QualifyError)
     except json.JSONDecodeError as exc:
         raise QualifyError("%s is not valid JSON: %s" % (target, exc)) from exc
     return QualificationRubric(raw)
@@ -1272,7 +1272,7 @@ def main(argv: Optional[Sequence[str]] = None, prog: Optional[str] = None) -> in
     try:
         rubric = load_rubric(args.rubric)
         with open_input(args.deal, QualifyError) as handle:
-            spec = json.load(handle)
+            spec = load_json(handle, args.deal, QualifyError)
         as_of = _parse_date(args.as_of, "--as-of") if args.as_of else None
         result = qualify(spec, rubric, as_of)
     except FileNotFoundError:

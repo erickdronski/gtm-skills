@@ -17,7 +17,14 @@ import ast
 import math
 from typing import Any, Dict, Mapping
 
-__all__ = ["FUNCTIONS", "ExpressionError", "evaluate"]
+__all__ = [
+    "FUNCTIONS",
+    "MAX_DEPTH",
+    "MAX_FORMULA_CHARS",
+    "ExpressionError",
+    "evaluate",
+    "referenced_names",
+]
 
 
 class ExpressionError(ValueError):
@@ -57,6 +64,46 @@ _ALLOWED_COMPARE = (
     ast.GtE,
 )
 
+#: Longer than any formula a reviewer could audit, and short enough that
+#: parsing and walking it stays far inside Python's recursion limit. A
+#: 20,000-term sum used to end in a RecursionError traceback.
+MAX_FORMULA_CHARS = 2000
+#: Nesting deeper than this is not a business formula either.
+MAX_DEPTH = 100
+
+
+def _parse(expression: Any) -> ast.Expression:
+    """Parse a formula, refusing what the evaluator cannot safely walk."""
+    if not isinstance(expression, str) or not expression.strip():
+        raise ExpressionError("formula must be a non-empty string")
+    if "\x00" in expression:
+        raise ExpressionError("formula contains a NUL character")
+    if len(expression) > MAX_FORMULA_CHARS:
+        raise ExpressionError(
+            "formula is %d characters long; the limit is %d. Split it across "
+            "drivers so a reviewer can follow it."
+            % (len(expression), MAX_FORMULA_CHARS)
+        )
+    try:
+        tree = ast.parse(expression, mode="eval")
+    except SyntaxError as exc:
+        raise ExpressionError(
+            "could not parse formula %r: %s" % (expression, exc.msg)
+        ) from exc
+    except (RecursionError, MemoryError, ValueError) as exc:
+        raise ExpressionError("could not parse formula %r: %s" % (expression, exc))
+    # Iterative, so measuring a deep tree cannot itself recurse too deeply.
+    stack = [(tree.body, 1)]
+    while stack:
+        node, depth = stack.pop()
+        if depth > MAX_DEPTH:
+            raise ExpressionError(
+                "formula %r is nested more than %d levels deep"
+                % (expression, MAX_DEPTH)
+            )
+        stack.extend((child, depth + 1) for child in ast.iter_child_nodes(node))
+    return tree
+
 
 def evaluate(expression: str, variables: Mapping[str, float]) -> float:
     """Evaluate ``expression`` against ``variables`` and return a float.
@@ -65,17 +112,18 @@ def evaluate(expression: str, variables: Mapping[str, float]) -> float:
     unsupported — including an undefined variable, which is far more often a
     typo in a driver formula than a deliberate omission.
     """
-    if not isinstance(expression, str) or not expression.strip():
-        raise ExpressionError("formula must be a non-empty string")
-
+    tree = _parse(expression)
     try:
-        tree = ast.parse(expression, mode="eval")
-    except SyntaxError as exc:
+        value = _eval_node(tree.body, variables, expression)
+    except ExpressionError:
+        raise
+    except (ArithmeticError, ValueError, TypeError, RecursionError) as exc:
+        # A domain error that only some input values reach: sqrt of a
+        # negative, a power too large for a float, floor of infinity.
         raise ExpressionError(
-            "could not parse formula %r: %s" % (expression, exc.msg)
-        ) from exc
-
-    value = _eval_node(tree.body, variables, expression)
+            "formula %r cannot be evaluated with %s: %s"
+            % (expression, _describe(variables), exc)
+        ) from None
     if isinstance(value, bool):
         return 1.0 if value else 0.0
     if not isinstance(value, (int, float)):
@@ -115,11 +163,16 @@ def _eval_node(node: ast.AST, variables: Mapping[str, float], src: str) -> Any:
         left = _eval_node(node.left, variables, src)
         right = _eval_node(node.right, variables, src)
         try:
-            return _apply_binop(node.op, left, right)
+            return _checked(_apply_binop(node.op, left, right), src)
         except ZeroDivisionError:
             raise ExpressionError(
                 "division by zero in formula %r — check the denominator input" % src
             )
+        except OverflowError:
+            # float ** raises where * and + quietly return infinity.
+            raise ExpressionError(
+                "formula %r produces a number too large to represent" % src
+            ) from None
 
     if isinstance(node, ast.UnaryOp):
         if not isinstance(node.op, _ALLOWED_UNARYOPS):
@@ -160,7 +213,7 @@ def _eval_node(node: ast.AST, variables: Mapping[str, float], src: str) -> Any:
             raise ExpressionError("keyword arguments are not supported in formulas")
         args = [_eval_node(arg, variables, src) for arg in node.args]
         try:
-            return FUNCTIONS[name](*args)
+            return _checked(FUNCTIONS[name](*args), src)
         except TypeError as exc:
             raise ExpressionError(
                 "bad arguments to %s() in formula %r: %s" % (name, src, exc)
@@ -169,6 +222,34 @@ def _eval_node(node: ast.AST, variables: Mapping[str, float], src: str) -> Any:
     raise ExpressionError(
         "expression element %s is not allowed in formulas" % type(node).__name__
     )
+
+
+def _checked(value: Any, src: str) -> Any:
+    """Refuse a result that is not a finite real number.
+
+    A negative number to a fractional power is complex in Python, and float
+    arithmetic overflows to infinity without raising; either one used to
+    travel on until a comparison or an int() conversion raised a traceback.
+    """
+    if isinstance(value, complex):
+        raise ExpressionError(
+            "formula %r takes a fractional power of a negative number" % src
+        )
+    too_large = (isinstance(value, float) and not math.isfinite(value)) or (
+        # Integer literals multiply without limit; past a float's range the
+        # result can no longer become a cash flow.
+        isinstance(value, int) and value.bit_length() > 1023
+    )
+    if too_large:
+        raise ExpressionError(
+            "formula %r produces a number too large to represent" % src
+        )
+    return value
+
+
+def _describe(variables: Mapping[str, Any]) -> str:
+    shown = ", ".join("%s=%r" % (k, v) for k, v in list(variables.items())[:6])
+    return shown + (", ..." if len(variables) > 6 else "") if shown else "no inputs"
 
 
 def _apply_binop(op: ast.AST, left: Any, right: Any) -> Any:
@@ -217,12 +298,7 @@ def referenced_names(expression: str) -> Dict[str, None]:
     Used by the spec validator to catch inputs that are declared but never
     used — usually a sign the formula was edited and the ledger was not.
     """
-    try:
-        tree = ast.parse(expression, mode="eval")
-    except SyntaxError as exc:
-        raise ExpressionError(
-            "could not parse formula %r: %s" % (expression, exc.msg)
-        ) from exc
+    tree = _parse(expression)
     names: Dict[str, None] = {}
 
     def visit(node: ast.AST) -> None:

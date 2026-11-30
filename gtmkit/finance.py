@@ -29,6 +29,8 @@ from __future__ import annotations
 import math
 from typing import Dict, List, Optional, Sequence
 
+from .numbers import is_finite
+
 __all__ = [
     "InvalidCashFlows",
     "annualized_rate",
@@ -64,7 +66,7 @@ def _validate(cash_flows: Sequence[float]) -> List[float]:
     for i, value in enumerate(flows):
         if not isinstance(value, (int, float)) or isinstance(value, bool):
             raise InvalidCashFlows("period %d is not a number: %r" % (i, value))
-        if not math.isfinite(value):
+        if not is_finite(value):
             raise InvalidCashFlows("period %d must be finite, got %r" % (i, value))
     return [float(v) for v in flows]
 
@@ -80,7 +82,7 @@ def present_value(amount: float, rate: float, period: int) -> float:
         if (
             isinstance(value, bool)
             or not isinstance(value, (int, float))
-            or not math.isfinite(value)
+            or not is_finite(value)
         ):
             raise InvalidCashFlows("%s must be a finite number" % name)
     if not isinstance(period, int) or isinstance(period, bool):

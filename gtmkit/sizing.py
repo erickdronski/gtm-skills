@@ -36,7 +36,7 @@ import json
 import sys
 from typing import Any, Dict, List, Mapping, Optional, Sequence
 
-from .cli import emit, open_input
+from .cli import emit, load_json, open_input
 from .evidence import EvidenceError, validate_input
 from .fmt import fmt_count, fmt_currency, fmt_pct, table
 
@@ -434,7 +434,7 @@ def main(argv: Optional[Sequence[str]] = None, prog: Optional[str] = None) -> in
 
     try:
         with open_input(args.spec, SizingError) as handle:
-            spec = json.load(handle)
+            spec = load_json(handle, args.spec, SizingError)
         result = size(spec)
     except FileNotFoundError:
         sys.stderr.write("no such spec file: %s\n" % args.spec)

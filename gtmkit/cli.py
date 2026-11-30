@@ -25,10 +25,11 @@ import difflib
 import errno
 import importlib
 import io
+import json
 import os
 import sys
 from importlib import resources
-from typing import Iterator, Optional, Sequence, TextIO, Tuple, Type
+from typing import Any, Iterator, Optional, Sequence, TextIO, Tuple, Type, Union
 
 from . import __version__
 
@@ -38,6 +39,7 @@ __all__ = [
     "STARTERS",
     "emit",
     "finite_number",
+    "load_json",
     "main",
     "open_input",
     "starter_bytes",
@@ -187,6 +189,21 @@ def open_input(
         yield io.StringIO(text, newline="")
     except csv.Error as exc:
         raise error("%s is not valid CSV: %s" % (path, exc)) from exc
+
+
+def load_json(source: Union[str, TextIO], path: str, error: Type[Exception]) -> Any:
+    """Parse JSON text or an open input, as every analysis reads its files.
+
+    A document nested thousands of levels deep exhausts the parser's
+    recursion and ended in a RecursionError traceback; it raises the
+    analysis's own ``error`` instead. Malformed JSON still raises
+    ``json.JSONDecodeError``, for the caller to report in its own words.
+    """
+    text = source if isinstance(source, str) else source.read()
+    try:
+        return json.loads(text)
+    except RecursionError:
+        raise error("%s is nested too deeply to read as JSON" % path) from None
 
 
 def starter_bytes(kind: str) -> bytes:

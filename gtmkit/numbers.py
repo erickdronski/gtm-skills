@@ -29,7 +29,7 @@ import math
 import re
 from typing import Any, Optional
 
-__all__ = ["MAX_MAGNITUDE", "NumberError", "parse_number"]
+__all__ = ["MAX_MAGNITUDE", "NumberError", "is_finite", "parse_number"]
 
 #: Larger than any amount, price or count a go-to-market file holds (a
 #: thousand trillion), and small enough that squaring it, as a forecast's
@@ -55,6 +55,18 @@ _GROUPED = re.compile(
 # and "1.234.567" groups thousands with points.
 _POINT_GROUPS = re.compile(r"^[+-]?[1-9]\d{0,2}(\.\d{3})+$")
 _DECIMAL_COMMA = re.compile(r"^[+-]?[\d.]*\d,\d+$")
+
+
+def is_finite(value: Any) -> bool:
+    """``math.isfinite`` that answers False, not OverflowError, for a huge int.
+
+    JSON integers have no size limit, so a spec value of 400 digits reaches
+    every finiteness check, and ``math.isfinite`` raised on it.
+    """
+    try:
+        return math.isfinite(value)
+    except OverflowError:
+        return False
 
 
 def parse_number(value: Any, currency: Optional[str] = None) -> float:
