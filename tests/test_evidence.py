@@ -95,6 +95,28 @@ class TestWeaselDetection(unittest.TestCase):
                     "%r is specific and should pass" % source,
                 )
 
+    def test_a_claim_with_words_after_it_is_still_a_claim(self):
+        # Only the bare phrase was refused, so these passed --check.
+        for source in (
+            "Industry standard benchmarks say 18%",
+            "Industry averages put it at 22%",
+            "Best practices suggest a 20% deflection rate",
+            "Gartner, 2025",
+            "McKinsey 2024",
+        ):
+            with self.subTest(source=source):
+                self.assertTrue(weasel_phrases(source))
+
+    def test_a_citation_that_begins_with_a_vague_word_passes(self):
+        for source in (
+            "Gartner Market Guide for AIOps Platforms, 2025-03, figure 4",
+            "Internal data warehouse export, tickets table, 2026-01-31",
+            "Industrial engineering time study, plant 3, February 2026",
+            "Vendor quote QT-2291 from Acme, dated 2026-08-12",
+        ):
+            with self.subTest(source=source):
+                self.assertFalse(weasel_phrases(source))
+
     def test_validate_input_rejects_weasel_sources(self):
         with self.assertRaises(EvidenceError) as ctx:
             validate_input("rate", make(source="industry standard"))

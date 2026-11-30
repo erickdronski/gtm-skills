@@ -143,12 +143,21 @@ tickets handled per agent-year."*
 ### Rejected sources
 
 These are rejected outright rather than flagged, because they are the exact
-phrases that get a case dismissed in review:
+phrases that get a case dismissed in review.
 
-`industry standard` · `industry benchmark` · `research shows` · `studies show` ·
-`best practice` · `internal data` · a bare analyst-firm name · `analyst report` ·
-`vendor data` · `widely known` · `experience` · `estimated` · `TBD` · `assumed` ·
-`unknown`
+A source that *starts* with one of these claims is rejected whatever follows,
+because words after the claim cite nothing more ("Industry standard benchmarks
+say 18%"): `industry standard` · `industry average` · `industry benchmark` ·
+`industry research` · `research shows` · `studies show` · `data shows` ·
+`best practice` · `common practice` · `widely known` · `generally accepted`.
+
+A source that is *only* one of these is rejected, while a citation that merely
+begins with the word passes ("Gartner Market Guide for AIOps, 2025-03, figure
+4"): `internal data` · `internal analysis` · a bare analyst-firm name, with or
+without a year (`Gartner, 2025`) · `analyst report` · `vendor data` ·
+`experience` · `estimated` · `TBD` · `assumed` · `unknown`.
+
+Any source shorter than 12 characters is rejected as too vague to verify.
 
 If the number really is unmeasured, that is fine — mark it
 `confidence: "assumption"`, give it a range, and state the honest rationale. The

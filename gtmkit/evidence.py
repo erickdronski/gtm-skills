@@ -60,12 +60,20 @@ class EvidenceError(ValueError):
 #: Sources that sound authoritative and cite nothing. These are the exact
 #: phrases that get business cases dismissed in review, so they are rejected at
 #: the door rather than flagged in a report nobody reads.
+#:
+#: Two kinds. A claim ("industry standard", "research shows", "best
+#: practice") is rejected when the source *starts* with it, because adding
+#: words after it ("Industry standard benchmarks say 18%") cites nothing more;
+#: matched only as the whole source, that sentence passed. A noun that can
+#: begin a real citation ("internal data warehouse export", "Gartner Market
+#: Guide, 2025-03, figure 4") is rejected only when it is the whole source,
+#: optionally with a year ("Gartner, 2025").
 _WEASEL_PATTERNS = (
-    r"^industry (standard|average|benchmark|research)s?\.?$",
+    r"^industry (standard|average|benchmark|research|norm)s?\b",
     r"^(research|studies|data) shows?\b",
-    r"^(best|common) practice\.?$",
+    r"^(best|common) practices?\b",
     r"^internal (data|analysis|estimate)s?\.?$",
-    r"^(gartner|forrester|idc|mckinsey)\.?$",
+    r"^(gartner|forrester|idc|mckinsey)[\s,]*(\d{4})?\.?$",
     r"^(analyst|vendor) (report|data|claim)s?\.?$",
     r"^(widely|generally) (known|accepted|reported)\b",
     r"^experience\.?$",

@@ -24,6 +24,12 @@ All notable changes to this project are documented here. Format follows
 
 ### Breaking
 
+- **More vague sources are refused** (exit 2): any source that starts with
+  `industry standard`, `industry average`, `industry benchmark`, `industry
+  research`, `research shows`, `studies show`, `data shows`, `best
+  practice(s)`, `common practice(s)`, `widely known` or `generally accepted`,
+  and an analyst-firm name with only a year. To migrate, name the artifact
+  (report, table, page, date) the number comes from.
 - **Value-case ramps are validated.** A ramp entry above 1, or more entries
   than `horizon_years`, is now a spec error (exit 2). To migrate, move growth
   beyond the run rate into the driver's formula or inputs (with a source),
@@ -60,6 +66,14 @@ All notable changes to this project are documented here. Format follows
 
 ### Fixed
 
+- **The vague-source check matched whole sources only.** `industry standard`
+  was refused but `Industry standard benchmarks say 18%` and `Gartner, 2025`
+  passed `--check`. A source that starts with a claim (`industry standard`,
+  `research shows`, `best practice` and the like) is now refused whatever
+  follows, and a bare analyst-firm name is refused with a year too; a
+  citation that merely begins with such a word (`Gartner Market Guide ...,
+  figure 4`, `Internal data warehouse export ...`) still passes. The spec
+  reference lists both kinds.
 - Pipeline notes about one deal, row or value are singular: "1 deal worth
   £22.5k closes after the period end and is left out", where they said
   "close ... and are".
