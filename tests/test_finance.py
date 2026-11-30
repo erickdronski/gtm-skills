@@ -300,6 +300,61 @@ class TestSummarize(unittest.TestCase):
             self.assertIn(key, result)
 
 
+class TestOneRoiDefinition(unittest.TestCase):
+    """roi() and summarize()["roi"] are one definition.
+
+    roi() took only net flows and inferred the totals from each period's sign,
+    while summarize() used the gross totals when it had them, so the same case
+    had two ROIs: a year with 200 of benefit and 190 of cost counts as 10 of
+    benefit and no cost when only its net flow is known.
+    """
+
+    benefits = (0.0, 200.0, 200.0)
+    costs = (100.0, 190.0, 0.0)
+    net = (-100.0, 10.0, 200.0)
+
+    def test_gross_totals_when_given(self):
+        # (400 - 290) / 290: every unit of benefit and cost counted.
+        self.assertAlmostEqual(
+            finance.roi(self.net, benefit_flows=self.benefits, cost_flows=self.costs),
+            110 / 290,
+        )
+
+    def test_net_flows_alone_infer_the_totals_from_their_signs(self):
+        # (210 - 100) / 100: year 1's 190 of cost is invisible in its net 10.
+        self.assertAlmostEqual(finance.roi(self.net), 1.1)
+
+    def test_summarize_reports_the_same_roi(self):
+        gross = {"benefit_flows": self.benefits, "cost_flows": self.costs}
+        for kwargs in ({}, gross):
+            with self.subTest(gross=bool(kwargs)):
+                self.assertEqual(
+                    finance.summarize(self.net, 0.1, **kwargs)["roi"],
+                    finance.roi(self.net, **kwargs),
+                )
+
+    def test_no_investment_has_no_roi(self):
+        self.assertIsNone(finance.roi([0.0, 10.0]))
+        self.assertIsNone(
+            finance.roi([0.0, 10.0], benefit_flows=[0.0, 10.0], cost_flows=[0.0, 0.0])
+        )
+        # Credits larger than the costs leave nothing to divide by either.
+        self.assertIsNone(
+            finance.roi([5.0, 10.0], benefit_flows=[0.0, 10.0], cost_flows=[-5.0, 0.0])
+        )
+        self.assertIsNone(
+            finance.summarize(
+                [5.0, 10.0], 0.1, benefit_flows=[0.0, 10.0], cost_flows=[-5.0, 0.0]
+            )["roi"]
+        )
+
+    def test_gross_flows_must_be_finite(self):
+        with self.assertRaises(finance.InvalidCashFlows):
+            finance.roi(
+                self.net, benefit_flows=[0, float("nan"), 0], cost_flows=self.costs
+            )
+
+
 class TestTotalsAreTheSameOnEveryPython(unittest.TestCase):
     """From Python 3.12 the built-in sum() adds floats with compensated
     summation, so totals differed in their last bits between 3.9-3.11 and

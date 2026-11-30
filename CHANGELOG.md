@@ -96,6 +96,16 @@ allowed to be. The migration is in the same bullet.
   `non-numeric price`.
 - Amounts and rates on the command line are read like file values, so
   `4,000,000` and `$45,000` are accepted.
+- **One definition of ROI.** `finance.roi()` took only net cash flows and
+  inferred the totals from each period's sign, while `finance.summarize()`
+  (and so a value case's JSON `summary.roi`) divided the gross benefit and
+  cost totals, so a year with 200 of benefit and 190 of cost gave an ROI of
+  110% from one and 38% from the other. `roi()` now also takes
+  `benefit_flows` and `cost_flows`, `summarize()["roi"]` is that function,
+  and its docstring says how inferred totals understate both sides. Results
+  are unchanged for every input either accepted before, except that a total
+  cost below zero (credits larger than the costs) now has no ROI instead of
+  dividing by a negative number.
 - 583 tests, up from 504, including a subprocess test of each stream
   failure and `tests/test_hostile.py` for every input that used to end in a
   traceback.

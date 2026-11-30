@@ -27,7 +27,7 @@ Conventions used throughout:
 from __future__ import annotations
 
 import math
-from typing import Dict, List, Optional, Sequence
+from typing import Dict, List, Optional, Sequence, Tuple
 
 from .numbers import is_finite
 
@@ -274,22 +274,48 @@ def _discounted(rate: float, cash_flows: Sequence[float]) -> List[float]:
     return [present_value(v, rate, i) for i, v in enumerate(_validate(cash_flows))]
 
 
-def roi(cash_flows: Sequence[float]) -> Optional[float]:
-    """Simple return on investment as a decimal.
+def _totals(
+    flows: List[float],
+    benefit_flows: Optional[Sequence[float]],
+    cost_flows: Optional[Sequence[float]],
+) -> Tuple[float, float]:
+    """Total benefit and total cost: gross when both are given, else inferred.
 
-    Defined as ``(total benefits - total costs) / total costs`` using the
-    absolute value of all negative flows as the investment base. Returns
-    ``None`` when there is no investment to divide by.
+    Inferred from the sign of each net flow, a period with $200k of benefit
+    and $190k of cost counts as $10k of benefit and no cost, so both totals
+    come out low. That is why every caller that has the gross flows passes them.
+    """
+    if benefit_flows is not None and cost_flows is not None:
+        return math.fsum(_validate(benefit_flows)), math.fsum(_validate(cost_flows))
+    return (
+        math.fsum(v for v in flows if v > 0),
+        math.fsum(-v for v in flows if v < 0),
+    )
+
+
+def roi(
+    cash_flows: Sequence[float],
+    benefit_flows: Optional[Sequence[float]] = None,
+    cost_flows: Optional[Sequence[float]] = None,
+) -> Optional[float]:
+    """Simple return on investment as a decimal: ``(benefits - costs) / costs``.
+
+    Pass ``benefit_flows`` and ``cost_flows`` (both, by period) whenever you
+    have them, as :func:`summarize` takes them: the totals are then the gross
+    totals. With the net ``cash_flows`` alone, the totals are inferred from
+    each period's sign, which understates both sides in any period where
+    benefits and costs coexist — benefits of 200 against costs of 190 in year
+    1 count as 10 of benefit and no cost. ``summarize()["roi"]`` is this
+    function, so the two always agree. Returns ``None`` when there is no
+    investment to divide by (total cost zero or less).
 
     ROI is the weakest metric in this module because it ignores timing
     entirely — it is included because executives ask for it, not because it is
     the best answer. Lead with NPV and payback; offer ROI as a supporting
     number.
     """
-    flows = _validate(cash_flows)
-    costs = math.fsum(-v for v in flows if v < 0)
-    benefits = math.fsum(v for v in flows if v > 0)
-    if costs == 0:
+    benefits, costs = _totals(_validate(cash_flows), benefit_flows, cost_flows)
+    if costs <= 0:
         return None
     return (benefits - costs) / costs
 
@@ -393,13 +419,10 @@ def summarize(
     net_present = npv(rate, flows)
     internal = irr(flows)
 
+    total_benefit, total_investment = _totals(flows, benefit_flows, cost_flows)
     if benefit_flows is not None and cost_flows is not None:
-        total_benefit = math.fsum(benefit_flows)
-        total_investment = math.fsum(cost_flows)
         break_even = break_even_multiplier(rate, benefit_flows, cost_flows)
     else:
-        total_benefit = math.fsum(v for v in flows if v > 0)
-        total_investment = math.fsum(-v for v in flows if v < 0)
         break_even = break_even_value(rate, flows)
 
     return {
@@ -417,11 +440,7 @@ def summarize(
             if internal is not None
             else None
         ),
-        "roi": (
-            (total_benefit - total_investment) / total_investment
-            if total_investment
-            else None
-        ),
+        "roi": roi(flows, benefit_flows, cost_flows),
         "payback_periods": payback_period(flows),
         "discounted_payback_periods": discounted_payback_period(rate, flows),
         "payback_relapse": payback_relapse(flows),
