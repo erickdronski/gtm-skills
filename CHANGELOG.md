@@ -42,6 +42,11 @@ All notable changes to this project are documented here. Format follows
 
 ### Fixed
 
+- **GBP and EUR analyses printed dollar signs.** `sizing`'s "How it was
+  built" column (`x $4.7k annual price`, `$610M published market`) and the
+  funnel's CAC sentence ignored the currency. Both use it now, and a test runs
+  every analysis in a currency other than USD and fails on any `$`. The funnel
+  JSON carries `currency`.
 - **Sizing used a misspelled key's absence as a 100% attach rate.** A
   `bottom_up` with `attach` instead of `attach_rate` printed a TAM 3.3x too
   large while the assumption ledger listed the 0.3 the author typed. Unknown

@@ -76,6 +76,7 @@ def plan(
     win_rate: float = 1.0,
     audience_ceiling: Optional[float] = None,
     sales_cycle_days: Optional[int] = None,
+    currency: str = "USD",
 ) -> Dict[str, Any]:
     """Compute the volume required at each stage to hit ``target_revenue``.
 
@@ -173,6 +174,7 @@ def plan(
             )
 
     return {
+        "currency": currency,
         "target_revenue": target_revenue,
         "acv": acv,
         "deals_needed": deals_needed,
@@ -197,7 +199,12 @@ def plan(
         "ltv_cac_note": (
             "CAC of %s against an ACV of %s is a payback of %s of first-year "
             "contract value. Compare against gross margin before calling this "
-            "efficient." % (fmt_currency(cac), fmt_currency(acv), fmt_pct(cac / acv))
+            "efficient."
+            % (
+                fmt_currency(cac, currency),
+                fmt_currency(acv, currency),
+                fmt_pct(cac / acv),
+            )
             if cac
             else None
         ),
@@ -215,7 +222,9 @@ def plan(
     }
 
 
-def to_markdown(result: Dict[str, Any], currency: str = "USD") -> str:
+def to_markdown(result: Dict[str, Any], currency: Optional[str] = None) -> str:
+    """The plan as Markdown, in ``currency`` or else the plan's own currency."""
+    currency = currency or result.get("currency") or "USD"
     lines: List[str] = []
     lines.append("# Funnel plan")
     lines.append("")
@@ -357,6 +366,7 @@ def main(argv: Optional[Sequence[str]] = None, prog: Optional[str] = None) -> in
             win_rate=args.win_rate,
             audience_ceiling=args.audience_ceiling,
             sales_cycle_days=args.sales_cycle_days,
+            currency=args.currency,
         )
     except FunnelError as exc:
         sys.stderr.write("funnel error: %s\n" % exc)

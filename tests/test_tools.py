@@ -831,3 +831,130 @@ class TestFormatting(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+# --------------------------------------------------------------------------
+# Currency
+# --------------------------------------------------------------------------
+
+
+def _without_dollars(value):
+    """A spec with "$" removed from every string, so only computed text can add one."""
+    if isinstance(value, dict):
+        return {k: _without_dollars(v) for k, v in value.items()}
+    if isinstance(value, list):
+        return [_without_dollars(v) for v in value]
+    if isinstance(value, str):
+        return value.replace("$", "")
+    return value
+
+
+class TestEveryAmountUsesTheChosenCurrency(unittest.TestCase):
+    """Sizing's method column and the funnel's CAC sentence printed "$" in a
+    GBP or EUR analysis. Every analysis is run here in a currency other than
+    USD on input with no "$" of its own, and no "$" may appear."""
+
+    def run_main(self, module, argv):
+        import contextlib
+        import io
+
+        out = io.StringIO()
+        with contextlib.redirect_stdout(out), contextlib.redirect_stderr(io.StringIO()):
+            module.main(argv)
+        return out.getvalue()
+
+    def write_json(self, tmp, name, data):
+        import json
+
+        path = os.path.join(tmp, name)
+        with open(path, "w", encoding="utf-8") as handle:
+            json.dump(data, handle)
+        return path
+
+    def test_no_dollar_sign_outside_usd(self):
+        import json
+        import tempfile
+
+        from gtmkit import funnel, pipeline, pricing, qualify, sizing, valuecase
+
+        examples = os.path.join(REPO_ROOT, "examples")
+        with open(
+            os.path.join(examples, "value-case", "northwind-support-deflection.json"),
+            encoding="utf-8",
+        ) as handle:
+            case = _without_dollars(json.load(handle))
+        with open(
+            os.path.join(examples, "deal", "kestrel-expansion.json"), encoding="utf-8"
+        ) as handle:
+            deal = _without_dollars(json.load(handle))
+        with tempfile.TemporaryDirectory() as tmp:
+            outputs = {
+                "sizing": self.run_main(
+                    sizing,
+                    [
+                        "--spec",
+                        self.write_json(tmp, "m.json", sizing_spec(currency="GBP")),
+                    ],
+                ),
+                "funnel": self.run_main(
+                    funnel,
+                    [
+                        "--target-revenue",
+                        "215500",
+                        "--acv",
+                        "9000",
+                        "--stage",
+                        "contact:0.03",
+                        "--stage",
+                        "demo:0.5",
+                        "--win-rate",
+                        "0.45",
+                        "--cost-per-unit",
+                        "6.5",
+                        "--currency",
+                        "EUR",
+                    ],
+                ),
+                "pricing": self.run_main(
+                    pricing,
+                    [
+                        "--responses",
+                        os.path.join(examples, "pricing", "responses.csv"),
+                        "--currency",
+                        "GBP",
+                    ],
+                ),
+                "pipeline": self.run_main(
+                    pipeline,
+                    [
+                        os.path.join(examples, "pipeline", "pipeline.csv"),
+                        "--stages",
+                        os.path.join(examples, "pipeline", "stages.json"),
+                        "--target",
+                        "1200000",
+                        "--as-of",
+                        "2026-10-06",
+                        "--period-end",
+                        "2026-12-31",
+                        "--currency",
+                        "GBP",
+                    ],
+                ),
+                "valuecase": self.run_main(
+                    valuecase,
+                    [self.write_json(tmp, "c.json", dict(case, currency="EUR"))],
+                ),
+                "qualify": self.run_main(
+                    qualify,
+                    [
+                        self.write_json(tmp, "d.json", dict(deal, currency="EUR")),
+                        "--as-of",
+                        "2026-10-06",
+                    ],
+                ),
+            }
+        for name, text in outputs.items():
+            with self.subTest(analysis=name):
+                self.assertTrue(text.strip(), "%s printed nothing" % name)
+                self.assertTrue("£" in text or "€" in text, name)
+                self.assertNotIn("$", text)

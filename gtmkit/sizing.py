@@ -111,8 +111,8 @@ def size(spec: Mapping[str, Any]) -> Dict[str, Any]:
         raise SizingError("spec needs a 'name'")
     currency = str(spec.get("currency") or "USD").upper()
 
-    bottom = _bottom_up(spec.get("bottom_up"))
-    top = _top_down(spec.get("top_down"))
+    bottom = _bottom_up(spec.get("bottom_up"), currency)
+    top = _top_down(spec.get("top_down"), currency)
 
     if bottom is None and top is None:
         raise SizingError(
@@ -165,7 +165,7 @@ def _fraction(value: Any, field: str, default: Optional[float] = None):
     return float(value)
 
 
-def _bottom_up(raw: Any) -> Optional[Dict[str, Any]]:
+def _bottom_up(raw: Any, currency: str = "USD") -> Optional[Dict[str, Any]]:
     if raw is None:
         return None
     if not isinstance(raw, Mapping):
@@ -218,14 +218,14 @@ def _bottom_up(raw: Any) -> Optional[Dict[str, Any]]:
                 fmt_count(units),
                 fmt_pct(attach),
                 "" if attach_given else " (not given, assumed)",
-                fmt_currency(price),
+                fmt_currency(price, currency),
             )
         ),
         "notes": [] if attach_given else [ATTACH_NOT_GIVEN],
     }
 
 
-def _top_down(raw: Any) -> Optional[Dict[str, Any]]:
+def _top_down(raw: Any, currency: str = "USD") -> Optional[Dict[str, Any]]:
     if raw is None:
         return None
     if not isinstance(raw, Mapping):
@@ -253,7 +253,7 @@ def _top_down(raw: Any) -> Optional[Dict[str, Any]]:
         "inputs": {k: v.to_dict() for k, v in inputs.items()},
         "method": (
             "%s published market x %s relevant share"
-            % (fmt_currency(total), fmt_pct(share))
+            % (fmt_currency(total, currency), fmt_pct(share))
         ),
     }
 
