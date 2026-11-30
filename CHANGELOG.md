@@ -6,136 +6,156 @@ All notable changes to this project are documented here. Format follows
 
 ## [Unreleased]
 
-### Added
-
-- `gtmkit value-case` runs `valuecase`, and `gtmkit init valuecase` and
-  `gtmkit init qualify` print the `value-case` and `deal` starters, so each
-  name works in the other place. `gtmkit help <analysis>` shows that
-  analysis's help, and `gtmkit <analysis> --version` prints the version.
-- Every option of every analysis has help text (fourteen had none, among
-  them the funnel's `--target-revenue`, `--audience-ceiling` and
-  `--currency`), and every analysis's `--help` ends with its exit statuses.
-- `gtmkit funnel --out FILE`, as every other analysis has. The 0.4.0 note
-  that `--out` behaves the same "in every analysis" was not true of the
-  funnel until now.
-- Three exit statuses beyond 0, 1 and 2, the same from `gtmkit`,
-  `python3 -m gtmkit` and `python3 -m gtmkit.<analysis>`: 130 when
-  interrupted with Ctrl-C, 141 when the reader of a pipe stops early
-  (`| head`), and 70 for a bug in gtmkit, reported in one line with the
-  issue tracker's address (`GTMKIT_DEBUG=1` shows the traceback instead). A
-  closed standard output (`>&-`) without `--out` is one line and exit 1.
-- `finance.payback_relapse(cash_flows, rate=None)` reports an early recovery
-  that a later outlay undid. The value-case JSON carries it as
-  `summary.payback_relapse`, `summary.discounted_payback_relapse` and
-  `floor_case.payback_relapse` (`null` when there is none).
-
 ### Breaking
 
-- **More vague sources are refused** (exit 2): any source that starts with
-  `industry standard`, `industry average`, `industry benchmark`, `industry
-  research`, `research shows`, `studies show`, `data shows`, `best
-  practice(s)`, `common practice(s)`, `widely known` or `generally accepted`,
-  and an analyst-firm name with only a year. To migrate, name the artifact
-  (report, table, page, date) the number comes from.
-- **Value-case ramps are validated.** A ramp entry above 1, or more entries
-  than `horizon_years`, is now a spec error (exit 2). To migrate, move growth
-  beyond the run rate into the driver's formula or inputs (with a source),
-  and drop ramp entries past the horizon.
+Each of these changes an exit status, an output format or what an input is
+allowed to be. The migration is in the same bullet.
+
 - **Funnel plans use whole deals.** JSON `deals_needed` is now
   `ceil(target / ACV)` (it was the fraction, 88.9 for $4M at $45k; now 89),
   and every `required_volume`, `spend` and `cac` follows from it, so each is
   up to one deal's worth higher. The fraction is in `deals_needed_exact`; to
   reproduce an old figure, multiply it by `deals_needed_exact / deals_needed`.
-- **Sizing specs with unrecognized keys are refused** (exit 2). The spec may
-  hold `name`, `currency`, `bottom_up`, `top_down`, `sam_share` and
-  `som_share`; `bottom_up` may hold `units`, `attach_rate` and
-  `annual_price`; `top_down` may hold `market_total` and `share`. To migrate,
-  rename a misspelled key to the one the error suggests, or remove a key the
-  tool never read.
-- **A boolean criterion no longer scores an unrecognized value as false.**
-  Values other than `true`/`yes`/`y`/`1`/`t` and `false`/`no`/`n`/`0`/`f` are
-  now unreadable: excluded from fit and coverage and listed. To keep a value
-  such as `absent` scoring as false, change it to `false` in the records, or
-  model the field as a categorical criterion with that value in its `map`.
 - **Rubric tiers are validated.** A rubric whose lowest tier starts above 0,
   an empty `tiers` array, a tier without a numeric `min` from 0 to 1 or
   without a `label`, two tiers with the same `min` or label, and a tier
   labelled `OUT` or `UNKNOWN` are now rubric errors (exit 2) in
   `gtmkit scoring` and `gtmkit qualify`. To migrate, add a tier for scores
   below your lowest one, for example `{"min": 0, "label": "Not a fit"}`.
+- **A boolean criterion no longer scores an unrecognized value as false.**
+  Values other than `true`/`yes`/`y`/`1`/`t` and `false`/`no`/`n`/`0`/`f` are
+  now unreadable: excluded from fit and coverage and listed. To keep a value
+  such as `absent` scoring as false, change it to `false` in the records, or
+  model the field as a categorical criterion with that value in its `map`.
+- **Sizing specs with unrecognized keys are refused** (exit 2). The spec may
+  hold `name`, `currency`, `bottom_up`, `top_down`, `sam_share` and
+  `som_share`; `bottom_up` may hold `units`, `attach_rate` and
+  `annual_price`; `top_down` may hold `market_total` and `share`. To migrate,
+  rename a misspelled key to the one the error suggests, or remove a key the
+  tool never read.
+- **Value-case ramps are validated.** A ramp entry above 1, or more entries
+  than `horizon_years`, is now a spec error (exit 2). To migrate, move growth
+  beyond the run rate into the driver's formula or inputs (with a source),
+  and drop ramp entries past the horizon.
+- **More vague sources are refused** (exit 2): any source that starts with
+  `industry standard`, `industry average`, `industry benchmark`, `industry
+  research`, `research shows`, `studies show`, `data shows`, `best
+  practice(s)`, `common practice(s)`, `widely known` or `generally accepted`,
+  and an analyst-firm name with only a year. To migrate, name the artifact
+  (report, table, page, date) the number comes from.
+- **Other input that used to be accepted is now an input error** (exit 2),
+  each with a message naming the fix: a non-finite amount or rate on the
+  command line (`--target nan`) or as a deal `amount`; the same funnel stage
+  name twice; `--cost-stage` without `--cost-per-unit` or `--cpm`; a rubric
+  band edge that is not a number; a disqualifier without a `value`, with a
+  non-numeric `value` for `<`, `<=`, `>` or `>=`, or with a `value` that is
+  not an array for `in` or `not in`.
+- **New exit statuses** where a traceback used to end the run: 130 for
+  Ctrl-C, 141 when the reader of a pipe stops early, 70 for a bug in gtmkit,
+  and 1 for a closed standard output. A script that treated any non-zero
+  status as failure needs no change; one that matched exit 1 for these cases
+  should match the new numbers.
+
+### Added
+
+- `gtmkit funnel --out FILE`, as every other analysis has. The 0.4.0 note
+  that `--out` behaves the same "in every analysis" was not true of the
+  funnel until now.
+- The exit statuses above, the same from `gtmkit`, `python3 -m gtmkit` and
+  `python3 -m gtmkit.<analysis>`. A bug is reported in one line with the
+  issue tracker's address; `GTMKIT_DEBUG=1` shows the traceback instead.
+- Every option of every analysis has help text (fourteen had none, among
+  them the funnel's `--target-revenue`, `--audience-ceiling` and
+  `--currency`), and every analysis's `--help` ends with its exit statuses.
+- `gtmkit value-case` runs `valuecase`, and `gtmkit init valuecase` and
+  `gtmkit init qualify` print the `value-case` and `deal` starters, so each
+  name works in the other place. `gtmkit help <analysis>` shows that
+  analysis's help, and `gtmkit <analysis> --version` prints the version.
+- `gtmkit.numbers`, the one strict reader for numbers in CSV and JSON inputs
+  and on the command line (see Fixed).
+- New JSON fields, all additive: `summary.payback_relapse`,
+  `summary.discounted_payback_relapse` and `floor_case.payback_relapse`
+  (value case); `plateaus` and `plateau_notes` (pricing);
+  `reconciliation.supported_range`, `bottom_up.attach_rate_given` and
+  `bottom_up.notes` (sizing); `currency`, `deals_needed_exact` and
+  `at_close_volume` (funnel); `columns_not_found`, and per record
+  `unreadable` and a numeric criterion's matched `band` (scoring).
+  `finance.payback_relapse(cash_flows, rate=None)` is public.
 
 ### Changed
 
-- Pricing, pipeline and scoring read numbers with one strict parser,
-  `gtmkit.numbers.parse_number`. A pricing row rejected for a price it cannot
-  read now says why: `non-numeric price (too_cheap: 'n/a' is not a number)`
-  where it said `non-numeric price`.
+- A pricing row rejected for a price it cannot read says why:
+  `non-numeric price (too_cheap: 'n/a' is not a number)` where it said
+  `non-numeric price`.
+- Amounts and rates on the command line are read like file values, so
+  `4,000,000` and `$45,000` are accepted.
+- 577 tests, up from 504, including a subprocess test of each stream
+  failure and `tests/test_hostile.py` for every input that used to end in a
+  traceback.
 
 ### Fixed
 
-- `python3 -m gtmkit.report`, `.finance`, `.expr`, `.evidence`, `.fmt` and
-  `.numbers` exited 0 without a word. Each now says it is a library module
-  and how to list the analyses, and exits 2.
-- The funnel accepted the same stage name twice, and `--cost-stage` priced
-  the first one; `--cost-stage` without `--cost-per-unit` or `--cpm` was
-  ignored. Both are now input errors (exit 2).
-- A pricing sample with no variation (every answer the same price, or every
-  respondent giving the same four answers) was diagnosed as "two distinct
-  segments". The interpretation now says what it is and what to check.
-- **The vague-source check matched whole sources only.** `industry standard`
-  was refused but `Industry standard benchmarks say 18%` and `Gartner, 2025`
-  passed `--check`. A source that starts with a claim (`industry standard`,
-  `research shows`, `best practice` and the like) is now refused whatever
-  follows, and a bare analyst-firm name is refused with a year too; a
-  citation that merely begins with such a word (`Gartner Market Guide ...,
-  figure 4`, `Internal data warehouse export ...`) still passes. The spec
-  reference lists both kinds.
-- Pipeline notes about one deal, row or value are singular: "1 deal worth
-  £22.5k closes after the period end and is left out", where they said
-  "close ... and are".
-- A SOM computed without a SAM was labelled "% of SAM". It now says "% of
-  TAM (no SAM given)".
-- **Two documentation claims the code did not meet.** The rubric reference
-  said `--format json` names the band each numeric value matched; the detail
-  now carries `band` (`{"min": 500, "max": null}`, or `null` below every
-  band). The CI workflow said the oldest and newest Pythons run on macOS and
-  Windows; only 3.12 does, and the comment now says so.
-- **Sizing advised a range narrower than its inputs support.** When the two
-  methods agreed, the verdict said to report the span between their central
-  estimates: £42.7M to £44.1M, a 3% band, when each method's own ranges
-  spanned 3x. It now recommends the overlap of the two stated ranges (for the
-  shipped example $147M to $648M, where it said $302.6M to $374M), names both
-  central estimates, and says when the ranges do not overlap. The JSON adds
-  `reconciliation.supported_range`.
-- **A Van Westendorp plateau was reported as one price.** When every "too
-  cheap" answer was at most £40 and every "too expensive" answer at least
-  £47, nobody rejected any price between them, but the report said "Optimal
-  price point | £40"; one more response moved it to £47. A point whose curves
-  run level and equal across a stretch of prices is now shown as that range
-  (`£40–£47`) in the table and the interpretation, with a note, and the JSON
-  carries `plateaus` (`{"low": 40, "high": 47}`) and `plateau_notes`. The
-  `points` values are unchanged: each is the low end of its range.
-- **Van Westendorp was quadratic.** 3,000 responses took 8.5 seconds and
-  10,000 about a minute and a half, because every response was counted at
-  every grid price. Each column is now sorted once and counted by bisection:
-  3,000 responses take 0.05 seconds and 20,000 about 0.25, with the same
-  points.
-- **Ramp values above 1 and ramps longer than the horizon were accepted.** A
-  ramp of `[5, 5, 5, 5]` turned a $200k driver into $1M a year with no
-  warning, and entries past the horizon were dropped silently. Each ramp
-  entry must now be from 0 to 1, with at most one per modeled year.
-- **JSON saved with a UTF-8 byte-order mark was refused everywhere.**
-  Notepad's "UTF-8 with BOM" and PowerShell 5's `Out-File -Encoding utf8`
-  write one, and every analysis said `Unexpected UTF-8 BOM`. Every input is
-  now read as UTF-8 with or without the mark, and a test runs a marked copy
-  of each shipped example and compares the output.
-- **Pipes, Ctrl-C and non-UTF-8 output ended in tracebacks.** A large output
-  piped into `head` ended in `BrokenPipeError`, Ctrl-C in
-  `KeyboardInterrupt`, a closed standard output in `AttributeError`, and
-  `PYTHONIOENCODING=ascii` (or a non-UTF-8 locale) in `UnicodeEncodeError`
-  on the first dash. Each is now handled as listed under Added; redirected
-  output is always written as UTF-8, and a terminal that cannot show a
-  character shows `?`.
+- **Payback for a phased investment.** Payback was the first time the running
+  total climbed out of a deficit, even when a later outlay pushed it back
+  below zero. A $50k pilot with $200k a year of benefit and a $750k rollout in
+  year 2 printed a discounted payback of "3 mo" beside an NPV of -$35.9k.
+  Payback is now the recovery that lasts: that case reports "never within the
+  modeled horizon", the same case with a $600k rollout reports 3 yr 4 mo
+  (was 3 mo), and the brief and the HTML report say when the case first broke
+  even and when it fell back below zero. The 0.3.0 note that an investment
+  that never recovers reports no payback now holds for these shapes too. Cash
+  flows with one recovery, including the Northwind example, are unchanged.
+- **A score below every tier got the lowest tier's label.** In a rubric with
+  tiers at 0.75 and 0.55, a 32% fit was labelled "Tier 2", and `qualify` with
+  a one-tier MEDDPICC rubric called a 33% floor COMMIT. Such a rubric is now
+  refused with a message naming the tier to add (see Breaking).
+- **European number formats were misread.** `pricing` stripped commas, so a
+  survey answer of `19,50` was read as 1950; the row passed validation and
+  moved the optimal price by 18% in a 70-row survey. `pipeline` stripped
+  separators, so `€5.000,00` became 5 and `12.500` became 12.50, both kept in
+  the totals. `scoring` read `1,50` as 150. A decimal comma, a point that
+  could group thousands, and a percent sign are now refused with the reason:
+  pricing and pipeline list the row, and scoring lists the value as
+  unreadable. `pricing` also accepts the `£`, `€` and `¥` symbols and the
+  `--currency` code, where it rejected `£35` as non-numeric.
+- **Sizing used a misspelled key's absence as a 100% attach rate.** A
+  `bottom_up` with `attach` instead of `attach_rate` printed a TAM 3.3x too
+  large while the assumption ledger listed the 0.3 the author typed. Unknown
+  keys in the spec, `bottom_up` and `top_down` are now refused with the key
+  they most resemble. An `attach_rate` left out on purpose is still allowed,
+  and the method line and a note say every unit was assumed to buy.
+- **GBP and EUR analyses printed dollar signs.** `sizing`'s "How it was
+  built" column (`x $4.7k annual price`, `$610M published market`) and the
+  funnel's CAC sentence ignored the currency. Both use it now, and a test runs
+  every analysis in a currency other than USD and fails on any `$`.
+- **The funnel table could not be multiplied out with `--win-rate`.** The
+  last stage's volume times its rate was not the deals needed, because the
+  win rate was applied out of sight. The table now has an `at close` row
+  converting at the win rate.
+- **The funnel rounded deals down, or to zero.** A $100 target at a $45k ACV
+  said "0 deals must close", and $210k at $9k said 23, which lands $207k.
+  The plan now needs whole deals, rounded up (1 and 24), says how many the
+  ACV implies exactly ("23.3 at this ACV"), and shows every volume rounded up.
+- **Scoring parse traps.** A `NaN` headcount failed every band comparison and
+  scored the top band; `#N/A` in a boolean column was scored as false and
+  counted toward coverage; `3%` was silently treated as missing. `NaN`,
+  `#N/A`, `n.a.`, `TBD` and `--` now count as missing. A boolean accepts
+  `false`, `no`, `n`, `0` and `f` as false, and a present value that cannot
+  be read (`3%`, `maybe`) is left out of fit and coverage and listed under
+  "Values that could not be read" with the reason, instead of being scored
+  as false or called missing.
+- **Scoring matched CSV headers to criterion ids exactly.** A file with
+  `Employees` and `Churn` columns had every value ignored and every record
+  called unresearched. Headers now match ids ignoring case, with spaces and
+  hyphens read as underscores, as `pipeline` already did. A criterion that no
+  column matches is named above the results, and a file without the
+  `--name-field` column is labelled by its first column, with a note, instead
+  of "(unnamed)" on every row.
+- **Non-finite numbers were accepted and printed.** `pipeline --target nan`
+  printed `£nan — £0 closed, £nan to go` and exited 0, `--target inf` printed
+  `£infB`, and a deal `amount` of `NaN` or `Infinity` printed `$nan` or
+  `$infB`. These are now input errors, and `fmt_currency` raises on a
+  non-finite amount, so one can never be printed again.
 - **Tracebacks on hostile input.** Each of these now prints one line naming
   the problem and exits 2: a formula that fails only at a range bound (the
   square root of a negative, a power too large for a float, `floor` of
@@ -149,73 +169,63 @@ All notable changes to this project are documented here. Format follows
   rubric `scale` or weight too large to represent, and JSON records that are
   not objects (`scoring` and `pipeline`). A pipeline amount of `1e200`, which
   overflowed the forecast's variance, is excluded as too large.
-- **Non-finite numbers were accepted and printed.** `pipeline --target nan`
-  printed `£nan — £0 closed, £nan to go` and exited 0, `--target inf` printed
-  `£infB`, and a deal `amount` of `NaN` or `Infinity` printed `$nan` or
-  `$infB`. Every amount and rate given on the command line is now read like a
-  file value: nan, inf, `4.000.000` and `45%` are usage errors (exit 2), and
-  `4,000,000` and `$45,000` are accepted. A deal amount must be a finite
-  number. `fmt_currency` raises on a non-finite amount, so one can never be
-  printed again.
-- **The funnel table could not be multiplied out with `--win-rate`.** The
-  last stage's volume times its rate was not the deals needed, because the
-  win rate was applied out of sight. The table now has an `at close` row
-  converting at the win rate, and the JSON carries `at_close_volume`.
-- **The funnel rounded deals down, or to zero.** A $100 target at a $45k ACV
-  said "0 deals must close", and $210k at $9k said 23, which lands $207k.
-  The plan now needs whole deals, rounded up (1 and 24), says how many the
-  ACV implies exactly ("23.3 at this ACV"), and shows every volume rounded up.
-- **GBP and EUR analyses printed dollar signs.** `sizing`'s "How it was
-  built" column (`x $4.7k annual price`, `$610M published market`) and the
-  funnel's CAC sentence ignored the currency. Both use it now, and a test runs
-  every analysis in a currency other than USD and fails on any `$`. The funnel
-  JSON carries `currency`.
-- **Sizing used a misspelled key's absence as a 100% attach rate.** A
-  `bottom_up` with `attach` instead of `attach_rate` printed a TAM 3.3x too
-  large while the assumption ledger listed the 0.3 the author typed. Unknown
-  keys in the spec, `bottom_up` and `top_down` are now refused with the key
-  they most resemble. An `attach_rate` left out on purpose is still allowed,
-  and the method line and a note say every unit was assumed to buy; the JSON
-  carries `attach_rate_given` and `notes`.
-- **European number formats were misread.** `pricing` stripped commas, so a
-  survey answer of `19,50` was read as 1950; the row passed validation and
-  moved the optimal price by 18% in a 70-row survey. `pipeline` stripped
-  separators, so `€5.000,00` became 5 and `12.500` became 12.50, both kept in
-  the totals. `scoring` read `1,50` as 150. A decimal comma, a point that
-  could group thousands, and a percent sign are now refused with the reason:
-  pricing and pipeline list the row, and scoring counts the value as missing.
-  `pricing` also accepts the `£`, `€` and `¥` symbols and the `--currency`
-  code, where it rejected `£35` as non-numeric.
-- **Scoring parse traps.** A `NaN` headcount failed every band comparison and
-  scored the top band; `#N/A` in a boolean column was scored as false and
-  counted toward coverage; `3%` was silently treated as missing. `NaN`,
-  `#N/A`, `n.a.`, `TBD` and `--` now count as missing. A boolean accepts
-  `false`, `no`, `n`, `0` and `f` as false, and a present value that cannot
-  be read (`3%`, `maybe`) is left out of fit and coverage and listed under
-  "Values that could not be read" with the reason, in the Markdown and as
-  `unreadable` in the JSON, instead of being scored as false or called
-  missing.
-- **Scoring matched CSV headers to criterion ids exactly.** A file with
-  `Employees` and `Churn` columns had every value ignored and every record
-  called unresearched. Headers now match ids ignoring case, with spaces and
-  hyphens read as underscores, as `pipeline` already did. A criterion that no
-  column matches is named above the results (`columns_not_found` in the
-  JSON), and a file without the `--name-field` column is labelled by its first
-  column, with a note, instead of "(unnamed)" on every row.
-- **A score below every tier got the lowest tier's label.** In a rubric with
-  tiers at 0.75 and 0.55, a 32% fit was labelled "Tier 2", and `qualify` with
-  a one-tier MEDDPICC rubric called a 33% floor COMMIT. Such a rubric is now
-  refused with a message naming the tier to add (see Breaking).
-- **Payback for a phased investment.** Payback was the first time the running
-  total climbed out of a deficit, even when a later outlay pushed it back
-  below zero. A $50k pilot with $200k a year of benefit and a $750k rollout in
-  year 2 printed a discounted payback of "3 mo" beside an NPV of -$35.9k.
-  Payback is now the recovery that lasts: that case reports "never within the
-  modeled horizon", the same case with a $600k rollout reports 3 yr 4 mo
-  (was 3 mo), and the brief and the HTML report say when the case first broke
-  even and when it fell back below zero. The 0.3.0 note that an investment
-  that never recovers reports no payback now holds for these shapes too. Cash
-  flows with one recovery, including the Northwind example, are unchanged.
+- **Pipes, Ctrl-C and non-UTF-8 output ended in tracebacks.** A large output
+  piped into `head` ended in `BrokenPipeError`, Ctrl-C in
+  `KeyboardInterrupt`, a closed standard output in `AttributeError`, and
+  `PYTHONIOENCODING=ascii` (or a non-UTF-8 locale) in `UnicodeEncodeError`
+  on the first dash. Each now has its exit status (see Breaking); redirected
+  output is always written as UTF-8, and a terminal that cannot show a
+  character shows `?`.
+- **JSON saved with a UTF-8 byte-order mark was refused everywhere.**
+  Notepad's "UTF-8 with BOM" and PowerShell 5's `Out-File -Encoding utf8`
+  write one, and every analysis said `Unexpected UTF-8 BOM`. Every input is
+  now read as UTF-8 with or without the mark, and a test runs a marked copy
+  of each shipped example and compares the output.
+- **Ramp values above 1 and ramps longer than the horizon were accepted.** A
+  ramp of `[5, 5, 5, 5]` turned a $200k driver into $1M a year with no
+  warning, and entries past the horizon were dropped silently.
+- **Van Westendorp was quadratic.** 3,000 responses took 8.5 seconds and
+  10,000 about a minute and a half, because every response was counted at
+  every grid price. Each column is now sorted once and counted by bisection;
+  on the same machine 3,000 responses take 0.05 seconds and 20,000 about
+  0.25, with the same points.
+- **A Van Westendorp plateau was reported as one price.** When every "too
+  cheap" answer was at most £40 and every "too expensive" answer at least
+  £47, nobody rejected any price between them, but the report said "Optimal
+  price point | £40"; one more response moved it to £47. A point whose curves
+  run level and equal across a stretch of prices is now shown as that range
+  (`£40–£47`) in the table and the interpretation, with a note. The JSON
+  `points` values are unchanged: each is the low end of its range.
+- **Sizing advised a range narrower than its inputs support.** When the two
+  methods agreed, the verdict said to report the span between their central
+  estimates: £42.7M to £44.1M, a 3% band, when each method's own ranges
+  spanned 3x. It now recommends the overlap of the two stated ranges (for the
+  shipped example $147M to $648M, where it said $302.6M to $374M), names both
+  central estimates, and says when the ranges do not overlap.
+- **Two documentation claims the code did not meet.** The rubric reference
+  said `--format json` names the band each numeric value matched; the detail
+  now carries `band`. The CI workflow said the oldest and newest Pythons run
+  on macOS and Windows; only 3.12 does, and the comment now says so.
+- **The vague-source check matched whole sources only.** `industry standard`
+  was refused but `Industry standard benchmarks say 18%` and `Gartner, 2025`
+  passed `--check`. A source that starts with a claim is now refused whatever
+  follows, and a bare analyst-firm name is refused with a year too; a
+  citation that merely begins with such a word (`Gartner Market Guide ...,
+  figure 4`, `Internal data warehouse export ...`) still passes. The spec
+  reference lists both kinds.
+- A SOM computed without a SAM was labelled "% of SAM". It now says "% of
+  TAM (no SAM given)".
+- Pipeline notes about one deal, row or value are singular: "1 deal worth
+  £22.5k closes after the period end and is left out", where they said
+  "close ... and are".
+- A pricing sample with no variation (every answer the same price, or every
+  respondent giving the same four answers) was diagnosed as "two distinct
+  segments". The interpretation now says what it is and what to check.
+- `python3 -m gtmkit.report`, `.finance`, `.expr`, `.evidence`, `.fmt` and
+  `.numbers` exited 0 without a word. Each now says it is a library module
+  and how to list the analyses, and exits 2.
+- SECURITY.md states the formula limits (exponent 64, 2,000 characters, 100
+  levels of nesting), and a test keeps them equal to the code's.
 
 ## [0.4.2] — 2026-11-29
 
