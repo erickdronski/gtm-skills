@@ -29,6 +29,7 @@ not the answer to one.
 from __future__ import annotations
 
 import argparse
+import bisect
 import csv
 import json
 import sys
@@ -130,15 +131,26 @@ def _curves(
     ``too_cheap`` and ``cheap`` are descending curves (share who consider the
     product at least this cheap at price p); ``expensive`` and ``too_expensive``
     are ascending.
+
+    Each column is sorted once and counted by bisection, O(m log n) for m
+    grid prices. Counting every response at every price was O(m n), and the
+    grid grows with the responses: 3,000 took 8.5 seconds and 10,000 about a
+    minute and a half. The counts, and so every curve, are the same.
     """
     n = float(len(responses))
+    columns = {name: sorted(getattr(r, name) for r in responses) for name in _COLUMNS}
+
+    def at_least(values: List[float]) -> List[float]:
+        return [(len(values) - bisect.bisect_left(values, p)) / n for p in grid]
+
+    def at_most(values: List[float]) -> List[float]:
+        return [bisect.bisect_right(values, p) / n for p in grid]
+
     return {
-        "too_cheap": [sum(1 for r in responses if r.too_cheap >= p) / n for p in grid],
-        "cheap": [sum(1 for r in responses if r.cheap >= p) / n for p in grid],
-        "expensive": [sum(1 for r in responses if r.expensive <= p) / n for p in grid],
-        "too_expensive": [
-            sum(1 for r in responses if r.too_expensive <= p) / n for p in grid
-        ],
+        "too_cheap": at_least(columns["too_cheap"]),
+        "cheap": at_least(columns["cheap"]),
+        "expensive": at_most(columns["expensive"]),
+        "too_expensive": at_most(columns["too_expensive"]),
     }
 
 

@@ -60,6 +60,11 @@ All notable changes to this project are documented here. Format follows
 
 ### Fixed
 
+- **Van Westendorp was quadratic.** 3,000 responses took 8.5 seconds and
+  10,000 about a minute and a half, because every response was counted at
+  every grid price. Each column is now sorted once and counted by bisection:
+  3,000 responses take 0.05 seconds and 20,000 about 0.25, with the same
+  points.
 - **Ramp values above 1 and ramps longer than the horizon were accepted.** A
   ramp of `[5, 5, 5, 5]` turned a $200k driver into $1M a year with no
   warning, and entries past the horizon were dropped silently. Each ramp

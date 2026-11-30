@@ -367,6 +367,60 @@ class TestPricing(unittest.TestCase):
         self.assertEqual(rejected, [])
         self.assertEqual(valid[0].too_expensive, 80.0)
 
+    def generated(self, n, seed=1):
+        import random
+
+        rng = random.Random(seed)
+        rows = []
+        for _ in range(n):
+            base = rng.uniform(20, 200)
+            spans = ((0.3, 0.6), (0.6, 0.95), (1.05, 1.5), (1.5, 2.5))
+            prices = sorted(round(base * rng.uniform(lo, hi), 2) for lo, hi in spans)
+            rows.append(response(*prices))
+        return rows
+
+    def test_curves_match_counting_every_response_at_every_price(self):
+        import csv
+
+        from gtmkit.pricing import _curves
+
+        with open(
+            os.path.join(REPO_ROOT, "examples", "pricing", "responses.csv"),
+            encoding="utf-8",
+        ) as handle:
+            example = list(csv.DictReader(handle))
+        for rows in (example, self.generated(300)):
+            responses, _ = parse_responses(rows)
+            grid = sorted(
+                {getattr(r, c) for r in responses for c in ("too_cheap", "expensive")}
+            )
+            grid += [g + 0.5 for g in grid]
+            n = len(responses)
+            naive = {
+                "too_cheap": [
+                    sum(r.too_cheap >= p for r in responses) / n for p in grid
+                ],
+                "cheap": [sum(r.cheap >= p for r in responses) / n for p in grid],
+                "expensive": [
+                    sum(r.expensive <= p for r in responses) / n for p in grid
+                ],
+                "too_expensive": [
+                    sum(r.too_expensive <= p for r in responses) / n for p in grid
+                ],
+            }
+            self.assertEqual(_curves(responses, grid), naive)
+
+    def test_a_large_survey_is_fast(self):
+        # 3,000 responses took 8.5 seconds when every response was counted at
+        # every grid price; 20,000 would have taken minutes.
+        import time
+
+        rows = self.generated(20000)
+        start = time.perf_counter()
+        result = analyze(rows)
+        self.assertLess(time.perf_counter() - start, 10)
+        self.assertEqual(result["sample"]["usable"], 20000)
+
     def test_missing_column_is_a_hard_error(self):
         with self.assertRaises(PricingError) as ctx:
             parse_responses([{"too_cheap": 1, "cheap": 2}])
