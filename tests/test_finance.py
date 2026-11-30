@@ -193,6 +193,25 @@ class TestPayback(unittest.TestCase):
                 self.assertIsNone(finance.payback_relapse(flows, 0.1))
 
 
+class TestBreakEvenValue(unittest.TestCase):
+    """The net-flow form, which had no direct test."""
+
+    def test_multiplier_is_cost_pv_over_benefit_pv(self):
+        # PV of benefits at 10%: 500/1.1 + 500/1.21 + 500/1.331 = 1,243.43.
+        flows = [-1000, 500, 500, 500]
+        benefit_pv = sum(500 / 1.1**i for i in (1, 2, 3))
+        multiplier = finance.break_even_value(0.1, flows)
+        self.assertAlmostEqual(multiplier, 1000 / benefit_pv)
+        scaled = [flows[0]] + [v * multiplier for v in flows[1:]]
+        self.assertAlmostEqual(finance.npv(0.1, scaled), 0.0, places=6)
+
+    def test_no_benefit_and_no_cost_edges(self):
+        self.assertIsNone(finance.break_even_value(0.1, [-100, -50]))
+        self.assertEqual(finance.break_even_value(0.1, [100, 50]), 0.0)
+        with self.assertRaises(finance.InvalidCashFlows):
+            finance.break_even_value(0.1, [-100, 50], period_weights=[1])
+
+
 class TestBreakEven(unittest.TestCase):
     def test_multiplier_scales_benefits_to_zero_npv(self):
         benefits = [0, 500, 500, 500]
