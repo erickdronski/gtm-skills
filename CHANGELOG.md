@@ -8,6 +8,15 @@ All notable changes to this project are documented here. Format follows
 
 ### Added
 
+- `gtmkit funnel --out FILE`, as every other analysis has. The 0.4.0 note
+  that `--out` behaves the same "in every analysis" was not true of the
+  funnel until now.
+- Three exit statuses beyond 0, 1 and 2, the same from `gtmkit`,
+  `python3 -m gtmkit` and `python3 -m gtmkit.<analysis>`: 130 when
+  interrupted with Ctrl-C, 141 when the reader of a pipe stops early
+  (`| head`), and 70 for a bug in gtmkit, reported in one line with the
+  issue tracker's address (`GTMKIT_DEBUG=1` shows the traceback instead). A
+  closed standard output (`>&-`) without `--out` is one line and exit 1.
 - `finance.payback_relapse(cash_flows, rate=None)` reports an early recovery
   that a later outlay undid. The value-case JSON carries it as
   `summary.payback_relapse`, `summary.discounted_payback_relapse` and
@@ -47,6 +56,13 @@ All notable changes to this project are documented here. Format follows
 
 ### Fixed
 
+- **Pipes, Ctrl-C and non-UTF-8 output ended in tracebacks.** A large output
+  piped into `head` ended in `BrokenPipeError`, Ctrl-C in
+  `KeyboardInterrupt`, a closed standard output in `AttributeError`, and
+  `PYTHONIOENCODING=ascii` (or a non-UTF-8 locale) in `UnicodeEncodeError`
+  on the first dash. Each is now handled as listed under Added; redirected
+  output is always written as UTF-8, and a terminal that cannot show a
+  character shows `?`.
 - **Tracebacks on hostile input.** Each of these now prints one line naming
   the problem and exits 2: a formula that fails only at a range bound (the
   square root of a negative, a power too large for a float, `floor` of

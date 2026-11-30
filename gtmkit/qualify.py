@@ -42,7 +42,7 @@ import sys
 from importlib import resources
 from typing import Any, Dict, List, Mapping, Optional, Sequence, Tuple
 
-from .cli import emit, load_json, open_input
+from .cli import emit, load_json, open_input, run
 from .evidence import MIN_SOURCE_CHARS, weasel_phrases
 from .fmt import fmt_currency, fmt_pct, table
 from .numbers import NumberError, parse_number
@@ -1292,4 +1292,4 @@ def main(argv: Optional[Sequence[str]] = None, prog: Optional[str] = None) -> in
 
 
 if __name__ == "__main__":  # pragma: no cover
-    raise SystemExit(main())
+    raise SystemExit(run(main))

@@ -29,7 +29,17 @@ import json
 import os
 import sys
 from importlib import resources
-from typing import Any, Iterator, Optional, Sequence, TextIO, Tuple, Type, Union
+from typing import (
+    Any,
+    Callable,
+    Iterator,
+    Optional,
+    Sequence,
+    TextIO,
+    Tuple,
+    Type,
+    Union,
+)
 
 from . import __version__
 
@@ -42,8 +52,17 @@ __all__ = [
     "load_json",
     "main",
     "open_input",
+    "run",
     "starter_bytes",
 ]
+
+#: Exit statuses beyond 0 (ran), 1 (the answer is no, or the output could not
+#: be written) and 2 (invalid input or command line), following the shell's
+#: conventions so scripts can tell them apart.
+EXIT_INTERNAL = 70  # EX_SOFTWARE: a bug in gtmkit, never the user's input
+EXIT_INTERRUPTED = 130  # 128 + SIGINT
+EXIT_BROKEN_PIPE = 141  # 128 + SIGPIPE: the reader stopped reading
+ISSUES_URL = "https://github.com/erickdronski/gtm-skills/issues"
 
 # (name, what it does, example arguments). The name is the module name, so
 # every entry also runs as ``python3 -m gtmkit.<name>``.
@@ -109,6 +128,104 @@ STARTERS: Tuple[Tuple[str, str, str, str], ...] = (
         "{prog} sizing --spec {path}",
     ),
 )
+
+
+class _ClosedStdout:
+    """Stands in for a closed standard output (``>&-``), which Python sets to None.
+
+    Writing to None raised AttributeError deep inside an analysis. Writing to
+    this raises :class:`StdoutClosed`, which :func:`run` reports in one line.
+    An analysis given ``--out`` never writes to it and runs normally.
+    """
+
+    encoding = "utf-8"
+
+    def write(self, text: str) -> int:
+        raise StdoutClosed()
+
+    def flush(self) -> None:
+        pass
+
+
+class StdoutClosed(OSError):
+    """Output was written to a standard output that is closed."""
+
+
+def _prepare_streams() -> None:
+    """Make standard output able to carry the documents gtmkit writes.
+
+    The output is a UTF-8 document (Markdown, HTML, JSON) with characters
+    such as "—" and "€", and redirected to a file it is read as UTF-8 by
+    whatever opens it. Under a non-UTF-8 locale or PYTHONIOENCODING=ascii,
+    Python raised UnicodeEncodeError on the first dash. Redirected output is
+    therefore always UTF-8; a terminal keeps its own encoding and shows a
+    character it cannot display as "?" rather than failing.
+    """
+    if sys.stdout is None:
+        sys.stdout = _ClosedStdout()  # type: ignore[assignment]
+    for stream in (sys.stdout, sys.stderr):
+        reconfigure = getattr(stream, "reconfigure", None)
+        if reconfigure is None:  # a StringIO under a test, or the sentinel
+            continue
+        encoding = (getattr(stream, "encoding", "") or "").lower().replace("-", "")
+        try:
+            if stream is sys.stdout and not stream.isatty():
+                if encoding != "utf8":
+                    reconfigure(encoding="utf-8")
+            else:
+                reconfigure(errors="replace")
+        except (OSError, ValueError):
+            pass
+
+
+def run(
+    main: Callable[..., Optional[int]],
+    argv: Optional[Sequence[str]] = None,
+    prog: Optional[str] = None,
+) -> int:
+    """Run an analysis's ``main`` the way a command line expects.
+
+    Every entry point goes through here: the ``gtmkit`` command, ``python3
+    -m gtmkit`` and ``python3 -m gtmkit.<analysis>``. A reader that stops
+    early (``| head``), Ctrl-C, a closed standard output and a bug in gtmkit
+    each used to end in a traceback; each is now one line on stderr and a
+    distinct exit status. ``GTMKIT_DEBUG=1`` re-raises the bug instead.
+    """
+    name = prog or "gtmkit"
+    _prepare_streams()
+    try:
+        result = main(argv, prog=prog) if prog else main(argv)
+        # Flushing here, inside the try, is what catches a reader that went
+        # away: otherwise the error surfaces at interpreter exit.
+        sys.stdout.flush()
+        return 0 if result is None else int(result)
+    except KeyboardInterrupt:
+        sys.stderr.write("%s: interrupted\n" % name)
+        return EXIT_INTERRUPTED
+    except BrokenPipeError:
+        # Point stdout at /dev/null so the flush at interpreter exit does not
+        # raise the same error again.
+        try:
+            devnull = os.open(os.devnull, os.O_WRONLY)
+            os.dup2(devnull, sys.stdout.fileno())
+        except (OSError, ValueError, AttributeError):
+            pass
+        return EXIT_BROKEN_PIPE
+    except StdoutClosed:
+        sys.stderr.write(
+            "%s: cannot write the output: standard output is closed; pass --out "
+            "FILE to write it to a file\n" % name
+        )
+        return 1
+    except Exception as exc:
+        if os.environ.get("GTMKIT_DEBUG"):
+            raise
+        sys.stderr.write(
+            "%s: internal error (%s: %s). This is a bug in gtmkit, not in your "
+            "input; please report it with the input that caused it at %s\n"
+            % (name, type(exc).__name__, exc, ISSUES_URL)
+        )
+        return EXIT_INTERNAL
 
 
 def emit(text: str, out: Optional[str]) -> int:
@@ -326,6 +443,10 @@ def main(argv: Optional[Sequence[str]] = None, prog: str = "gtmkit") -> int:
     """Run the front door. ``prog`` is how it was invoked: the listing, every
     error and the command ``init`` suggests next name it, so a clone without
     pip is never told to run a ``gtmkit`` it does not have."""
+    return run(_front_door, argv, prog)
+
+
+def _front_door(argv: Optional[Sequence[str]] = None, prog: str = "gtmkit") -> int:
     args = list(sys.argv[1:] if argv is None else argv)
     if not args or args[0] in ("-h", "--help", "help"):
         sys.stdout.write(_usage(prog))

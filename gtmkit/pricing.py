@@ -34,7 +34,7 @@ import json
 import sys
 from typing import Any, Dict, List, Optional, Sequence, Tuple
 
-from .cli import emit, open_input
+from .cli import emit, open_input, run
 from .fmt import fmt_count, fmt_currency, table
 from .numbers import NumberError, parse_number
 
@@ -406,4 +406,4 @@ def main(argv: Optional[Sequence[str]] = None, prog: Optional[str] = None) -> in
 
 
 if __name__ == "__main__":  # pragma: no cover
-    raise SystemExit(main())
+    raise SystemExit(run(main))

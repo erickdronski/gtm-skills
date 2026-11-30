@@ -38,7 +38,7 @@ import re
 import sys
 from typing import Any, Dict, List, Mapping, Optional, Sequence, Tuple
 
-from .cli import emit, finite_number, load_json, open_input
+from .cli import emit, finite_number, load_json, open_input, run
 from .evidence import EvidenceError, grade_evidence, validate_input
 from .fmt import fmt_currency, fmt_pct, table
 from .numbers import MAX_MAGNITUDE, NumberError, parse_number
@@ -1281,4 +1281,4 @@ def main(argv: Optional[Sequence[str]] = None, prog: Optional[str] = None) -> in
 
 
 if __name__ == "__main__":  # pragma: no cover
-    raise SystemExit(main())
+    raise SystemExit(run(main))

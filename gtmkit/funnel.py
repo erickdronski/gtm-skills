@@ -30,7 +30,7 @@ import math
 import sys
 from typing import Any, Dict, List, Optional, Sequence, Tuple
 
-from .cli import finite_number
+from .cli import emit, finite_number, run
 from .fmt import fmt_count, fmt_currency, fmt_multiple, fmt_pct, table
 
 __all__ = ["FunnelError", "Stage", "main", "plan"]
@@ -396,6 +396,7 @@ def main(argv: Optional[Sequence[str]] = None, prog: Optional[str] = None) -> in
     parser.add_argument("--sales-cycle-days", type=int)
     parser.add_argument("--currency", default="USD")
     parser.add_argument("--format", choices=("markdown", "json"), default="markdown")
+    parser.add_argument("--out", help="write to this file instead of stdout")
     args = parser.parse_args(argv)
 
     cost_per_unit = args.cost_per_unit
@@ -425,12 +426,16 @@ def main(argv: Optional[Sequence[str]] = None, prog: Optional[str] = None) -> in
         sys.stderr.write("funnel error: %s\n" % exc)
         return 2
 
-    if args.format == "json":
-        sys.stdout.write(json.dumps(result, indent=2) + "\n")
-    else:
-        sys.stdout.write(to_markdown(result, args.currency) + "\n")
+    output = (
+        json.dumps(result, indent=2)
+        if args.format == "json"
+        else to_markdown(result, args.currency)
+    )
+    code = emit(output, args.out)
+    if code:
+        return code
     return 1 if result["feasible"] is False else 0
 
 
 if __name__ == "__main__":  # pragma: no cover
-    raise SystemExit(main())
+    raise SystemExit(run(main))

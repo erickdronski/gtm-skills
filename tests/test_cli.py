@@ -467,6 +467,18 @@ WRITERS = {
         "--as-of",
         "2026-10-06",
     ],
+    # Without --out until this release; CHANGELOG 0.4.0 said every analysis
+    # had one.
+    "funnel": [
+        "--target-revenue",
+        "4000000",
+        "--acv",
+        "45000",
+        "--stage",
+        "mql:0.25",
+        "--audience-ceiling",
+        "40000000",
+    ],
 }
 
 
@@ -663,6 +675,133 @@ class TestOut(unittest.TestCase):
         with contextlib.redirect_stdout(io.StringIO()) as out:
             self.assertEqual(cli.emit("text", None), 0)
         self.assertEqual(out.getvalue(), "text\n")
+
+
+class TestStreams(unittest.TestCase):
+    """A reader that stops early, Ctrl-C, a closed or non-UTF-8 standard output,
+    and a bug in gtmkit each ended in a traceback. Each is now one line on
+    stderr and its own exit status, whichever way the command is started."""
+
+    def child(self, *args, **kwargs):
+        env = dict(os.environ, PYTHONPATH=REPO_ROOT, PYTHONDONTWRITEBYTECODE="1")
+        env.update(kwargs.pop("env", {}))
+        proc = subprocess.Popen(
+            [sys.executable, *args],
+            cwd=REPO_ROOT,
+            env=env,
+            stdout=kwargs.pop("stdout", subprocess.PIPE),
+            stderr=subprocess.PIPE,
+            **kwargs,
+        )
+        self.addCleanup(self.reap, proc)
+        return proc
+
+    @staticmethod
+    def reap(proc):
+        """Never leave a child running or a pipe open, even when a test fails."""
+        if proc.poll() is None:
+            proc.kill()
+        proc.wait(timeout=30)
+        for stream in (proc.stdout, proc.stderr):
+            if stream is not None:
+                stream.close()
+
+    def big_case(self, tmp):
+        # Enough drivers that the JSON model is far larger than a pipe buffer.
+        with open(NORTHWIND, encoding="utf-8") as handle:
+            spec = json.load(handle)
+        template = spec["drivers"][0]
+        spec["drivers"] = []
+        for i in range(150):
+            driver = json.loads(json.dumps(template))
+            driver["id"] = "d%d" % i
+            spec["drivers"].append(driver)
+        path = os.path.join(tmp, "big.json")
+        with open(path, "w", encoding="utf-8") as handle:
+            json.dump(spec, handle)
+        return path
+
+    def test_a_reader_that_stops_early_is_not_a_traceback(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            path = self.big_case(tmp)
+            for entry in (["-m", "gtmkit", "valuecase"], ["-m", "gtmkit.valuecase"]):
+                with self.subTest(entry=entry):
+                    proc = self.child(*entry, path, "--format", "json")
+                    proc.stdout.readline()
+                    proc.stdout.close()
+                    err = proc.stderr.read().decode("utf-8")
+                    proc.stderr.close()
+                    self.assertEqual(proc.wait(timeout=60), cli.EXIT_BROKEN_PIPE, err)
+                    self.assertEqual(err, "")
+
+    @unittest.skipIf(os.name == "nt", "SIGINT cannot be sent to a child on Windows")
+    def test_ctrl_c_is_one_line_and_exit_130(self):
+        import signal
+
+        code = (
+            "import sys, time\n"
+            "from gtmkit import cli\n"
+            "def slow(argv=None, prog=None):\n"
+            "    sys.stderr.write('ready\\n'); sys.stderr.flush(); time.sleep(30)\n"
+            "raise SystemExit(cli.run(slow, prog='gtmkit pricing'))\n"
+        )
+        proc = self.child("-c", code)
+        self.assertEqual(proc.stderr.readline(), b"ready\n")
+        proc.send_signal(signal.SIGINT)
+        _, err = proc.communicate(timeout=30)
+        self.assertEqual(proc.returncode, cli.EXIT_INTERRUPTED)
+        self.assertEqual(err.decode("utf-8"), "gtmkit pricing: interrupted\n")
+
+    def test_redirected_output_is_utf8_whatever_the_locale(self):
+        proc = self.child(
+            "-m", "gtmkit", "valuecase", NORTHWIND, env={"PYTHONIOENCODING": "ascii"}
+        )
+        out, err = proc.communicate(timeout=60)
+        self.assertEqual(proc.returncode, 0, err)
+        self.assertEqual(err, b"")
+        self.assertIn("## Headline", out.decode("utf-8"))
+        self.assertIn("—", out.decode("utf-8"))
+
+    def test_a_closed_stdout_is_one_line_and_exit_1(self):
+        with mock.patch.object(sys, "stdout", None):
+            err = io.StringIO()
+            with contextlib.redirect_stderr(err):
+                code = cli.main(["valuecase", NORTHWIND])
+        self.assertEqual(code, 1)
+        self.assertEqual(
+            err.getvalue(),
+            "gtmkit: cannot write the output: standard output is closed; pass "
+            "--out FILE to write it to a file\n",
+        )
+
+    def test_a_bug_is_reported_as_one_without_a_traceback(self):
+        def broken(argv=None, prog=None):
+            raise KeyError("oops")
+
+        err = io.StringIO()
+        with (
+            contextlib.redirect_stderr(err),
+            mock.patch.dict(os.environ, {}, clear=False),
+        ):
+            os.environ.pop("GTMKIT_DEBUG", None)
+            code = cli.run(broken, [], prog="gtmkit sizing")
+        self.assertEqual(code, cli.EXIT_INTERNAL)
+        self.assertIn(
+            "gtmkit sizing: internal error (KeyError: 'oops')", err.getvalue()
+        )
+        self.assertIn(cli.ISSUES_URL, err.getvalue())
+        with (
+            mock.patch.dict(os.environ, {"GTMKIT_DEBUG": "1"}),
+            self.assertRaises(KeyError),
+        ):
+            cli.run(broken, [], prog="gtmkit sizing")
+
+    def test_every_module_entry_point_goes_through_run(self):
+        for name in ANALYSIS_NAMES:
+            with self.subTest(module=name):
+                path = os.path.join(REPO_ROOT, "gtmkit", "%s.py" % name)
+                with open(path, encoding="utf-8") as handle:
+                    self.assertIn("raise SystemExit(run(main))", handle.read())
 
 
 if __name__ == "__main__":

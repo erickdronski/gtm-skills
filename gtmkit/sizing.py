@@ -36,7 +36,7 @@ import json
 import sys
 from typing import Any, Dict, List, Mapping, Optional, Sequence
 
-from .cli import emit, load_json, open_input
+from .cli import emit, load_json, open_input, run
 from .evidence import EvidenceError, validate_input
 from .fmt import fmt_count, fmt_currency, fmt_pct, table
 
@@ -453,4 +453,4 @@ def main(argv: Optional[Sequence[str]] = None, prog: Optional[str] = None) -> in
 
 
 if __name__ == "__main__":  # pragma: no cover
-    raise SystemExit(main())
+    raise SystemExit(run(main))

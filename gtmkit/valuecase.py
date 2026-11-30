@@ -64,7 +64,7 @@ import sys
 from typing import Any, Dict, List, Mapping, Optional, Sequence, Tuple
 
 from . import finance
-from .cli import NUL_TEXT, emit, load_json
+from .cli import NUL_TEXT, emit, load_json, run
 from .evidence import (
     EvidenceError,
     Input,
@@ -1189,4 +1189,4 @@ def main(argv: Optional[Sequence[str]] = None, prog: Optional[str] = None) -> in
 
 
 if __name__ == "__main__":  # pragma: no cover
-    raise SystemExit(main())
+    raise SystemExit(run(main))
