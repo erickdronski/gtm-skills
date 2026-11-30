@@ -66,6 +66,9 @@ All notable changes to this project are documented here. Format follows
 
 ### Fixed
 
+- A pricing sample with no variation (every answer the same price, or every
+  respondent giving the same four answers) was diagnosed as "two distinct
+  segments". The interpretation now says what it is and what to check.
 - **The vague-source check matched whole sources only.** `industry standard`
   was refused but `Industry standard benchmarks say 18%` and `Gartner, 2025`
   passed `--check`. A source that starts with a claim (`industry standard`,

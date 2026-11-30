@@ -480,6 +480,19 @@ class TestPricing(unittest.TestCase):
         )
         self.assertIn("is not one price: the data fits anything from $40 to $47", brief)
 
+    def test_a_sample_without_variation_says_so(self):
+        # All-zero or all-identical answers were diagnosed as "two distinct
+        # segments".
+        one_price = analyze([response(0, 0, 0, 0)] * 5)
+        self.assertIn("gives $0 for all four questions", one_price["interpretation"])
+        self.assertNotIn("segments", one_price["interpretation"])
+        same = analyze([response(10, 20, 30, 40)] * 5)
+        self.assertTrue(
+            same["interpretation"].startswith(
+                "Every usable response gives the same four answers"
+            )
+        )
+
     def test_a_clean_crossing_has_no_plateau(self):
         from gtmkit.pricing import _intersect
 

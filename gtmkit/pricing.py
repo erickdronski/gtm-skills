@@ -285,7 +285,18 @@ def analyze(rows: Sequence[Dict[str, Any]], currency: str = "USD") -> Dict[str, 
         ],
         "acceptable_range": {"low": pmc, "high": pme},
         "range_width_pct": (((pme - pmc) / pmc) if (pmc and pme and pmc > 0) else None),
-        "interpretation": _interpretation(pmc, opp, ipp, pme, currency, plateaus),
+        "interpretation": _interpretation(
+            pmc,
+            opp,
+            ipp,
+            pme,
+            currency,
+            plateaus,
+            prices=prices,
+            identical=all(
+                len({getattr(r, column) for r in responses}) == 1 for column in _COLUMNS
+            ),
+        ),
     }
 
 
@@ -340,8 +351,19 @@ def _interpretation(
     pme: Optional[float],
     currency: str,
     plateaus: Optional[Dict[str, Dict[str, float]]] = None,
+    prices: Sequence[float] = (),
+    identical: bool = False,
 ) -> str:
     plateaus = plateaus or {}
+    if len(prices) == 1:
+        # Not two segments, as the generic sentence below would say: there
+        # is nothing to intersect at all.
+        return (
+            "Every usable response gives %s for all four questions, so there are "
+            "no curves to intersect. Check how the survey was exported: a tool "
+            "that fills blank answers with a default produces this."
+            % fmt_currency(prices[0], currency)
+        )
     if pmc is None or pme is None:
         return (
             "The curves do not intersect cleanly, which usually means the "
@@ -407,6 +429,14 @@ def _interpretation(
         "Use the band to bound the decision, then choose within it based on "
         "positioning."
     )
+    if identical:
+        parts.insert(
+            0,
+            "Every usable response gives the same four answers, so each point "
+            "is a range between two of them rather than a finding about where "
+            "buyers' tolerance changes. Collect answers from more than one "
+            "buyer before reading anything into this.",
+        )
     return " ".join(parts)
 
 
