@@ -149,17 +149,65 @@ class TestDispatch(unittest.TestCase):
             "--stage",
             "lead:0.5",
         ]
-        for option, value in (
-            ("--cost-per-unit", "-2"),
-            ("--cpm", "-2"),
-            ("--cpm", "nan"),
-            ("--audience-ceiling", "-1"),
+        for option, value, needle in (
+            ("--cost-per-unit", "-2", "nonnegative"),
+            ("--cpm", "-2", "nonnegative"),
+            ("--cpm", "nan", "argument --cpm: 'nan' is not a number"),
+            ("--audience-ceiling", "-1", "nonnegative"),
         ):
             with self.subTest(option=option, value=value):
                 code, out, err = run([*args, option, value])
                 self.assertEqual((code, out), (2, ""))
-                self.assertIn("nonnegative", err)
+                self.assertIn(needle, err)
                 self.assertNotIn("Traceback", err)
+
+    def test_non_finite_numbers_are_usage_errors_in_every_analysis(self):
+        # A pipeline target of nan printed "£nan to go" and exited 0; a deal
+        # amount of NaN printed "$nan".
+        pipeline = [
+            "pipeline",
+            os.path.join(REPO_ROOT, "examples", "pipeline", "pipeline.csv"),
+            "--as-of",
+            "2026-10-06",
+        ]
+        funnel = ["funnel", "--acv", "1000", "--stage", "lead:0.5"]
+        for argv in (
+            [*pipeline, "--target", "nan"],
+            [*pipeline, "--target", "inf"],
+            [*pipeline, "--period-end", "2026-12-31", "--closed=-inf"],
+            [*funnel, "--target-revenue", "inf"],
+            [*funnel, "--target-revenue", "10000", "--win-rate", "nan"],
+        ):
+            with self.subTest(argv=argv[-2:]):
+                code, out, err = run(argv)
+                self.assertEqual((code, out), (2, ""))
+                self.assertIn("is not a number", err)
+                self.assertNotIn("nan", out)
+        with open(
+            os.path.join(REPO_ROOT, "examples", "deal", "kestrel-expansion.json"),
+            encoding="utf-8",
+        ) as handle:
+            deal = json.load(handle)
+        for amount in (float("nan"), float("inf"), 10**400):
+            with (
+                self.subTest(amount=str(amount)[:8]),
+                tempfile.TemporaryDirectory() as tmp,
+            ):
+                path = os.path.join(tmp, "deal.json")
+                with open(path, "w", encoding="utf-8") as handle:
+                    json.dump(dict(deal, amount=amount), handle)
+                code, out, err = run(["qualify", path])
+                self.assertEqual((code, out), (2, ""))
+                self.assertIn("'amount' must be a positive finite number", err)
+
+    def test_amount_arguments_read_like_file_values(self):
+        args = ["funnel", "--acv", "$45,000", "--stage", "lead:0.5"]
+        code, out, _ = run([*args, "--target-revenue", "4,000,000"])
+        self.assertEqual(code, 0)
+        self.assertIn("To land $4M at an ACV of $45k, 89 deals must close", out)
+        code, _, err = run([*args, "--target-revenue", "4.000.000"])
+        self.assertEqual(code, 2)
+        self.assertIn("groups thousands with points", err)
 
     def test_analysis_usage_errors_keep_their_exit_code(self):
         self.assertEqual(run(["sizing", "--no-such-flag"])[0], 2)

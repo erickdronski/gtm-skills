@@ -796,6 +796,11 @@ class TestFormatting(unittest.TestCase):
         self.assertEqual(fmt.fmt_currency(1_250_000), "$1.2M")
         self.assertEqual(fmt.fmt_currency(1_350_000), "$1.4M")
 
+    def test_currency_refuses_to_print_a_non_finite_amount(self):
+        for value in (float("nan"), float("inf"), -float("inf")):
+            with self.subTest(value=value), self.assertRaises(ValueError):
+                fmt.fmt_currency(value, "GBP")
+
     def test_currency_precise_keeps_cents(self):
         self.assertEqual(fmt.fmt_currency(1234.5, precise=True), "$1,234.50")
 

@@ -30,6 +30,7 @@ import math
 import sys
 from typing import Any, Dict, List, Optional, Sequence, Tuple
 
+from .cli import finite_number
 from .fmt import fmt_count, fmt_currency, fmt_multiple, fmt_pct, table
 
 __all__ = ["FunnelError", "Stage", "main", "plan"]
@@ -359,9 +360,9 @@ def main(argv: Optional[Sequence[str]] = None, prog: Optional[str] = None) -> in
             "spend it requires."
         ),
     )
-    parser.add_argument("--target-revenue", type=float, required=True)
+    parser.add_argument("--target-revenue", type=finite_number, required=True)
     parser.add_argument(
-        "--acv", type=float, required=True, help="average contract value"
+        "--acv", type=finite_number, required=True, help="average contract value"
     )
     parser.add_argument(
         "--stage",
@@ -372,7 +373,7 @@ def main(argv: Optional[Sequence[str]] = None, prog: Optional[str] = None) -> in
     )
     parser.add_argument(
         "--win-rate",
-        type=float,
+        type=finite_number,
         default=1.0,
         help=(
             "share of deals reaching the close that are won, applied after the "
@@ -382,16 +383,16 @@ def main(argv: Optional[Sequence[str]] = None, prog: Optional[str] = None) -> in
     )
     parser.add_argument(
         "--cost-per-unit",
-        type=float,
+        type=finite_number,
         help="cost of one unit at --cost-stage",
     )
     parser.add_argument(
         "--cpm",
-        type=float,
+        type=finite_number,
         help="cost per thousand impressions; shorthand for --cost-per-unit cpm/1000",
     )
     parser.add_argument("--cost-stage", help="stage the cost applies to")
-    parser.add_argument("--audience-ceiling", type=float)
+    parser.add_argument("--audience-ceiling", type=finite_number)
     parser.add_argument("--sales-cycle-days", type=int)
     parser.add_argument("--currency", default="USD")
     parser.add_argument("--format", choices=("markdown", "json"), default="markdown")

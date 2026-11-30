@@ -47,6 +47,14 @@ All notable changes to this project are documented here. Format follows
 
 ### Fixed
 
+- **Non-finite numbers were accepted and printed.** `pipeline --target nan`
+  printed `£nan — £0 closed, £nan to go` and exited 0, `--target inf` printed
+  `£infB`, and a deal `amount` of `NaN` or `Infinity` printed `$nan` or
+  `$infB`. Every amount and rate given on the command line is now read like a
+  file value: nan, inf, `4.000.000` and `45%` are usage errors (exit 2), and
+  `4,000,000` and `$45,000` are accepted. A deal amount must be a finite
+  number. `fmt_currency` raises on a non-finite amount, so one can never be
+  printed again.
 - **The funnel table could not be multiplied out with `--win-rate`.** The
   last stage's volume times its rate was not the deals needed, because the
   win rate was applied out of sight. The table now has an `at close` row

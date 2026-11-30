@@ -38,10 +38,10 @@ import re
 import sys
 from typing import Any, Dict, List, Mapping, Optional, Sequence, Tuple
 
-from .cli import emit, open_input
+from .cli import emit, finite_number, open_input
 from .evidence import EvidenceError, grade_evidence, validate_input
 from .fmt import fmt_currency, fmt_pct, table
-from .numbers import NumberError, parse_number
+from .numbers import MAX_MAGNITUDE, NumberError, parse_number
 from .scoring import RubricError, column_key, load_records
 
 __all__ = [
@@ -543,10 +543,14 @@ def analyze(
         raise PipelineError("no rows to analyze")
     model = model or default_stage_model()
     as_of = as_of or datetime.date.today()
-    if target is not None and target <= 0:
-        raise PipelineError("--target must be positive")
-    if closed < 0:
-        raise PipelineError("--closed cannot be negative")
+    if target is not None and not 0 < target <= MAX_MAGNITUDE:
+        raise PipelineError(
+            "--target must be a positive finite amount, got %r" % target
+        )
+    if not 0 <= closed <= MAX_MAGNITUDE:
+        raise PipelineError(
+            "--closed must be a finite amount, zero or more, got %r" % closed
+        )
     if top < 1:
         raise PipelineError("--top must be at least 1")
     if stale_days is not None and stale_days <= 0:
@@ -1201,10 +1205,12 @@ def main(argv: Optional[Sequence[str]] = None, prog: Optional[str] = None) -> in
         help="stage model JSON with sourced probabilities (default: a labelled "
         "placeholder model)",
     )
-    parser.add_argument("--target", type=float, help="revenue target for the period")
+    parser.add_argument(
+        "--target", type=finite_number, help="revenue target for the period"
+    )
     parser.add_argument(
         "--closed",
-        type=float,
+        type=finite_number,
         default=0.0,
         help="revenue already closed-won in the period (default: 0)",
     )

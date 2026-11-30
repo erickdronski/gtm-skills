@@ -37,6 +37,7 @@ __all__ = [
     "NUL_TEXT",
     "STARTERS",
     "emit",
+    "finite_number",
     "main",
     "open_input",
     "starter_bytes",
@@ -126,6 +127,22 @@ def emit(text: str, out: Optional[str]) -> int:
         return 1
     sys.stderr.write("wrote %s\n" % out)
     return 0
+
+
+def finite_number(text: str) -> float:
+    """An argparse ``type`` for amounts and rates given on the command line.
+
+    ``float`` accepts "nan" and "inf", and a target of nan printed "£nan to
+    go" with exit status 0. Arguments are read like file values instead
+    (:func:`gtmkit.numbers.parse_number`), so "4,000,000" and "$4,000,000"
+    work and nan, inf, "4.000.000" and "45%" are usage errors.
+    """
+    from .numbers import NumberError, parse_number
+
+    try:
+        return parse_number(text)
+    except NumberError as exc:
+        raise argparse.ArgumentTypeError(str(exc)) from None
 
 
 # Text saved as UTF-16 without a byte-order mark decodes as UTF-8, with a NUL

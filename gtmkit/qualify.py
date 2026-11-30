@@ -45,6 +45,7 @@ from typing import Any, Dict, List, Mapping, Optional, Sequence, Tuple
 from .cli import emit, open_input
 from .evidence import MIN_SOURCE_CHARS, weasel_phrases
 from .fmt import fmt_currency, fmt_pct, table
+from .numbers import NumberError, parse_number
 from .scoring import Rubric, RubricError, score_record
 
 __all__ = [
@@ -656,10 +657,19 @@ def qualify(
     stage_index = rubric.stage_index[stage]
 
     amount = spec.get("amount")
-    if amount is not None and (
-        isinstance(amount, bool) or not isinstance(amount, (int, float)) or amount <= 0
-    ):
-        raise QualifyError("'amount' must be a positive number, got %r" % (amount,))
+    if amount is not None:
+        # NaN passed "amount <= 0" and printed "$nan"; parse_number also
+        # refuses infinity and a 400-digit integer float() cannot hold.
+        try:
+            if isinstance(amount, str):
+                raise NumberError("%r is text" % amount)
+            amount = parse_number(amount)
+        except NumberError as exc:
+            raise QualifyError(
+                "'amount' must be a positive finite number: %s" % exc
+            ) from None
+        if amount <= 0:
+            raise QualifyError("'amount' must be a positive number, got %r" % amount)
     currency = str(spec.get("currency") or "USD").strip().upper()
 
     if as_of is None:

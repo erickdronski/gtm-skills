@@ -12,6 +12,7 @@ rendering it to the cent is a lie told in typography.
 
 from __future__ import annotations
 
+import math
 from typing import Any, Optional, Sequence
 
 __all__ = [
@@ -56,9 +57,13 @@ def fmt_currency(
     """
     if amount is None:
         return "n/a"
+    value = abs(float(amount))
+    if not math.isfinite(value):
+        # "£nan" and "$infB" reached reports when a guard upstream missed a
+        # non-finite input. Failing here keeps that from ever being printed.
+        raise ValueError("cannot format a non-finite amount: %r" % (amount,))
     symbol = currency_symbol(currency)
     sign = "-" if amount < 0 else ""
-    value = abs(float(amount))
 
     if precise:
         # Unit economics live below a dollar — a cost-per-impression rendered
