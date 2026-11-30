@@ -233,6 +233,31 @@ class TestSizing(unittest.TestCase):
         self.assertTrue(result["reconciliation"]["agrees"])
         self.assertAlmostEqual(result["reconciliation"]["ratio"], 1.0)
 
+    def test_the_recommended_range_is_where_the_stated_ranges_overlap(self):
+        # Bottom-up spans 1,000 x 0.3-0.7 x 100 = 30k-70k; top-down spans
+        # 1M x 0.03-0.08 = 30k-80k. The advice used to be the span between
+        # the two central estimates, here a single point.
+        result = size(sizing_spec())
+        self.assertEqual(
+            result["reconciliation"]["supported_range"], {"low": 30_000, "high": 70_000}
+        )
+        self.assertIn(
+            "Report the range both support, $30k to $70k",
+            result["reconciliation"]["verdict"],
+        )
+
+    def test_ranges_that_do_not_overlap_support_no_range(self):
+        spec = sizing_spec()
+        for method in ("bottom_up", "top_down"):
+            for entry in spec[method].values():
+                entry.pop("low", None)
+                entry.pop("high", None)
+                entry["confidence"] = "fact"
+        spec["top_down"]["share"]["value"] = 0.06
+        result = size(spec)
+        self.assertIsNone(result["reconciliation"]["supported_range"])
+        self.assertIn("do not overlap", result["reconciliation"]["verdict"])
+
     def test_wide_divergence_is_called_out_not_averaged(self):
         spec = sizing_spec()
         spec["top_down"]["market_total"]["value"] = 100_000_000

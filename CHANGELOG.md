@@ -60,6 +60,13 @@ All notable changes to this project are documented here. Format follows
 
 ### Fixed
 
+- **Sizing advised a range narrower than its inputs support.** When the two
+  methods agreed, the verdict said to report the span between their central
+  estimates: £42.7M to £44.1M, a 3% band, when each method's own ranges
+  spanned 3x. It now recommends the overlap of the two stated ranges (for the
+  shipped example $147M to $648M, where it said $302.6M to $374M), names both
+  central estimates, and says when the ranges do not overlap. The JSON adds
+  `reconciliation.supported_range`.
 - **A Van Westendorp plateau was reported as one price.** When every "too
   cheap" answer was at most £40 and every "too expensive" answer at least
   £47, nobody rejected any price between them, but the report said "Optimal

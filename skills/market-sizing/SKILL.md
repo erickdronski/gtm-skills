@@ -86,8 +86,10 @@ every unit was assumed to buy.
 
 The tool reports the ratio between the two methods and says what to do about it:
 
-- **Within 2x** — you have a defensible range. Report both endpoints and both
-  methods. A reconciled range beats either point estimate.
+- **Within 2x** — the methods agree. Report the range both support, which the
+  tool computes as the overlap of the two methods' stated ranges, and both
+  methods. It is usually far wider than the gap between the two central
+  estimates, because it carries each method's own uncertainty.
 - **2x to 5x** — usually a definition mismatch. Most often the top-down category
   includes adjacent products the bottom-up unit count excludes. Reconcile the
   definitions before either number leaves the building.

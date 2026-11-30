@@ -276,22 +276,41 @@ def _reconcile(
 
     a, b = bottom["tam"], top["tam"]
     ratio = None if min(a, b) <= 0 else max(a, b) / min(a, b)
+    # The range both methods support is where their stated ranges overlap.
+    # Recommending the span between the two central estimates (a 3% band
+    # when each method's own inputs spanned 3x) claimed a precision neither
+    # method had.
+    low, high = max(bottom["low"], top["low"]), min(bottom["high"], top["high"])
+    supported = {"low": low, "high": high} if low <= high else None
+    money = lambda value: fmt_currency(value, currency)  # noqa: E731
 
     if ratio is None:
         verdict = "One method produced a non-positive size; check the inputs."
         agrees = False
     elif ratio <= 2.0:
         agrees = True
-        verdict = (
-            "The two methods agree within %.1fx. Report the range %s to %s and "
-            "state both methods — a reconciled range is far more persuasive "
-            "than either point estimate alone."
-            % (
-                ratio,
-                fmt_currency(min(a, b), currency),
-                fmt_currency(max(a, b), currency),
+        if supported is not None and supported["high"] > supported["low"]:
+            verdict = (
+                "The two methods agree within %.1fx (%s and %s). Report the range "
+                "both support, %s to %s, where their stated ranges overlap, and "
+                "state both methods — the overlap is as narrow as the evidence "
+                "allows, and narrower would claim a precision neither method has."
+                % (
+                    ratio,
+                    money(min(a, b)),
+                    money(max(a, b)),
+                    money(supported["low"]),
+                    money(supported["high"]),
+                )
             )
-        )
+        else:
+            verdict = (
+                "The two central estimates agree within %.1fx (%s and %s), but "
+                "the methods' stated ranges do not overlap, so no range is "
+                "supported by both. Give the uncertain inputs low and high "
+                "bounds before reporting a range."
+                % (ratio, money(min(a, b)), money(max(a, b)))
+            )
     elif ratio <= 5.0:
         agrees = False
         verdict = (
@@ -316,6 +335,7 @@ def _reconcile(
         "top_down_tam": b,
         "ratio": ratio,
         "agrees": agrees,
+        "supported_range": supported,
         "verdict": verdict,
     }
 
