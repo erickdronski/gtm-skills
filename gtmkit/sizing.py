@@ -31,6 +31,7 @@ TAM / SAM / SOM are defined here as:
 from __future__ import annotations
 
 import argparse
+import difflib
 import json
 import sys
 from typing import Any, Dict, List, Mapping, Optional, Sequence
@@ -44,6 +45,34 @@ __all__ = ["SizingError", "main", "size"]
 
 class SizingError(ValueError):
     """Raised for sizing specs that cannot produce an honest estimate."""
+
+
+# Every key each part of a spec may hold. Anything else is refused, because
+# an unknown key used to be validated, listed in the assumption ledger as if
+# it had been used, and ignored: "attach" for "attach_rate" made TAM 3.3x
+# larger while the ledger showed the 0.3 the author typed.
+_SPEC_KEYS = ("name", "currency", "bottom_up", "top_down", "sam_share", "som_share")
+_BOTTOM_UP_KEYS = ("units", "attach_rate", "annual_price")
+_TOP_DOWN_KEYS = ("market_total", "share")
+
+ATTACH_NOT_GIVEN = (
+    "No attach_rate was given, so every addressable unit is assumed to buy "
+    "(100%). Add attach_rate with its source if fewer than all of them would."
+)
+
+
+def _check_keys(raw: Mapping[str, Any], allowed: Sequence[str], where: str) -> None:
+    unknown = [key for key in raw if key not in allowed]
+    if not unknown:
+        return
+    key = unknown[0]
+    close = difflib.get_close_matches(str(key), allowed, n=1)
+    hint = " Did you mean %r?" % close[0] if close else ""
+    raise SizingError(
+        "%s has an unrecognized key %r.%s It may hold only: %s. An unknown key "
+        "would be listed in the ledger and never used."
+        % (where, key, hint, ", ".join(allowed))
+    )
 
 
 def size(spec: Mapping[str, Any]) -> Dict[str, Any]:
@@ -75,6 +104,7 @@ def size(spec: Mapping[str, Any]) -> Dict[str, Any]:
     """
     if not isinstance(spec, Mapping):
         raise SizingError("spec must be a JSON object")
+    _check_keys(spec, _SPEC_KEYS, "the spec")
 
     name = str(spec.get("name") or "").strip()
     if not name:
@@ -141,6 +171,7 @@ def _bottom_up(raw: Any) -> Optional[Dict[str, Any]]:
     if not isinstance(raw, Mapping):
         raise SizingError("'bottom_up' must be an object")
 
+    _check_keys(raw, _BOTTOM_UP_KEYS, "'bottom_up'")
     required = ("units", "annual_price")
     for field in required:
         if field not in raw:
@@ -155,7 +186,8 @@ def _bottom_up(raw: Any) -> Optional[Dict[str, Any]]:
 
     units = inputs["units"].value
     price = inputs["annual_price"].value
-    attach = inputs["attach_rate"].value if "attach_rate" in inputs else 1.0
+    attach_given = "attach_rate" in inputs
+    attach = inputs["attach_rate"].value if attach_given else 1.0
 
     def compute(u: float, a: float, p: float) -> float:
         return u * a * p
@@ -177,12 +209,19 @@ def _bottom_up(raw: Any) -> Optional[Dict[str, Any]]:
         "high": high,
         "units": units,
         "attach_rate": attach,
+        "attach_rate_given": attach_given,
         "annual_price": price,
         "inputs": {k: v.to_dict() for k, v in inputs.items()},
         "method": (
-            "%s addressable units x %s attach x %s annual price"
-            % (fmt_count(units), fmt_pct(attach), fmt_currency(price))
+            "%s addressable units x %s attach%s x %s annual price"
+            % (
+                fmt_count(units),
+                fmt_pct(attach),
+                "" if attach_given else " (not given, assumed)",
+                fmt_currency(price),
+            )
         ),
+        "notes": [] if attach_given else [ATTACH_NOT_GIVEN],
     }
 
 
@@ -191,6 +230,7 @@ def _top_down(raw: Any) -> Optional[Dict[str, Any]]:
         return None
     if not isinstance(raw, Mapping):
         raise SizingError("'top_down' must be an object")
+    _check_keys(raw, _TOP_DOWN_KEYS, "'top_down'")
     for field in ("market_total", "share"):
         if field not in raw:
             raise SizingError("'top_down' needs '%s'" % field)
@@ -315,6 +355,9 @@ def to_markdown(result: Mapping[str, Any]) -> str:
         )
     lines.append(table(["Method", "TAM", "Range", "How it was built"], rows))
     lines.append("")
+    for note in (result["bottom_up"] or {}).get("notes", ()):
+        lines.append("- %s" % note)
+        lines.append("")
 
     lines.append("## Reconciliation")
     lines.append("")

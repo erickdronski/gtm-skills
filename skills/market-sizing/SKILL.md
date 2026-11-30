@@ -76,6 +76,14 @@ the share multiplier is for, but the multiplier needs a stated basis.
 PYTHONPATH="${CLAUDE_PLUGIN_ROOT}" python3 -m gtmkit.sizing --spec market.json
 ```
 
+The spec holds `name`, `currency`, `bottom_up` (`units`, `attach_rate`,
+`annual_price`), `top_down` (`market_total`, `share`), `sam_share` and
+`som_share`, each method input an assumption-ledger entry as in the worked
+spec below. Any other key is refused with the key it most resembles, because a
+misspelled `attach_rate` would otherwise vanish and leave TAM at a 100% attach
+rate. Leaving `attach_rate` out on purpose is allowed, and the output says that
+every unit was assumed to buy.
+
 The tool reports the ratio between the two methods and says what to do about it:
 
 - **Within 2x** — you have a defensible range. Report both endpoints and both

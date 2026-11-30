@@ -15,6 +15,12 @@ All notable changes to this project are documented here. Format follows
 
 ### Breaking
 
+- **Sizing specs with unrecognized keys are refused** (exit 2). The spec may
+  hold `name`, `currency`, `bottom_up`, `top_down`, `sam_share` and
+  `som_share`; `bottom_up` may hold `units`, `attach_rate` and
+  `annual_price`; `top_down` may hold `market_total` and `share`. To migrate,
+  rename a misspelled key to the one the error suggests, or remove a key the
+  tool never read.
 - **A boolean criterion no longer scores an unrecognized value as false.**
   Values other than `true`/`yes`/`y`/`1`/`t` and `false`/`no`/`n`/`0`/`f` are
   now unreadable: excluded from fit and coverage and listed. To keep a value
@@ -36,6 +42,13 @@ All notable changes to this project are documented here. Format follows
 
 ### Fixed
 
+- **Sizing used a misspelled key's absence as a 100% attach rate.** A
+  `bottom_up` with `attach` instead of `attach_rate` printed a TAM 3.3x too
+  large while the assumption ledger listed the 0.3 the author typed. Unknown
+  keys in the spec, `bottom_up` and `top_down` are now refused with the key
+  they most resemble. An `attach_rate` left out on purpose is still allowed,
+  and the method line and a note say every unit was assumed to buy; the JSON
+  carries `attach_rate_given` and `notes`.
 - **European number formats were misread.** `pricing` stripped commas, so a
   survey answer of `19,50` was read as 1950; the row passed validation and
   moved the optimal price by 18% in a 70-row survey. `pipeline` stripped

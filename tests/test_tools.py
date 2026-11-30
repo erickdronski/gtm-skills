@@ -237,6 +237,41 @@ class TestSizing(unittest.TestCase):
         with self.assertRaises(SizingError):
             size(spec)
 
+    def test_a_misspelled_key_is_refused_with_the_key_it_meant(self):
+        # "attach" for "attach_rate" was listed in the ledger and ignored, so
+        # the attach rate silently became 100%.
+        spec = sizing_spec()
+        spec["bottom_up"]["attach"] = spec["bottom_up"].pop("attach_rate")
+        with self.assertRaises(SizingError) as ctx:
+            size(spec)
+        self.assertIn(
+            "'bottom_up' has an unrecognized key 'attach'. Did you mean 'attach_rate'?",
+            str(ctx.exception),
+        )
+        for where, mutate in (
+            ("'top_down'", lambda s: s["top_down"].update(shares=1)),
+            ("the spec", lambda s: s.update(som_shares=0.1)),
+        ):
+            spec = sizing_spec()
+            mutate(spec)
+            with self.subTest(where=where), self.assertRaises(SizingError) as ctx:
+                size(spec)
+            self.assertIn("%s has an unrecognized key" % where, str(ctx.exception))
+
+    def test_an_omitted_attach_rate_is_announced(self):
+        from gtmkit.sizing import ATTACH_NOT_GIVEN, to_markdown
+
+        spec = sizing_spec()
+        del spec["bottom_up"]["attach_rate"]
+        result = size(spec)
+        self.assertAlmostEqual(result["bottom_up"]["tam"], 100_000.0)
+        self.assertFalse(result["bottom_up"]["attach_rate_given"])
+        self.assertEqual(result["bottom_up"]["notes"], [ATTACH_NOT_GIVEN])
+        brief = to_markdown(result)
+        self.assertIn("x 100% attach (not given, assumed) x", brief)
+        self.assertIn("- " + ATTACH_NOT_GIVEN, brief)
+        self.assertEqual(size(sizing_spec())["bottom_up"]["notes"], [])
+
 
 # --------------------------------------------------------------------------
 # Pricing
