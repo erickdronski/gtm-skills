@@ -54,6 +54,7 @@ __all__ = [
     "input_name",
     "load_json",
     "main",
+    "main_input",
     "one_stdin",
     "open_input",
     "read_text",
@@ -95,7 +96,7 @@ ANALYSES: Tuple[Tuple[str, str, str], ...] = (
     (
         "scoring",
         "Weighted rubric scoring (ICP fit, qualification) with data coverage",
-        "--rubric rubric.json --records accounts.csv",
+        "accounts.csv --rubric rubric.json",
     ),
     (
         "funnel",
@@ -105,12 +106,12 @@ ANALYSES: Tuple[Tuple[str, str, str], ...] = (
     (
         "sizing",
         "Market sizing bottom-up and top-down, reconciled against each other",
-        "--spec market.json",
+        "market.json",
     ),
     (
         "pricing",
         "Van Westendorp price sensitivity from survey responses",
-        "--responses survey.csv",
+        "survey.csv",
     ),
     (
         "qualify",
@@ -313,6 +314,33 @@ def finite_number(text: str) -> float:
         return parse_number(text)
     except NumberError as exc:
         raise argparse.ArgumentTypeError(str(exc)) from None
+
+
+def main_input(
+    parser: argparse.ArgumentParser,
+    argument: Optional[str],
+    option: Optional[str],
+    name: str,
+    flag: str,
+) -> str:
+    """An analysis's main input, given as an argument or with its older option.
+
+    ``gtmkit sizing market.json``, ``gtmkit pricing survey.csv`` and
+    ``gtmkit scoring accounts.csv --rubric r.json`` take the input as an
+    argument, as valuecase, qualify and pipeline always have; ``--spec``,
+    ``--responses`` and ``--records`` still work. argparse cannot say "this
+    argument or that option", so this does, as a usage error with exit 2.
+    """
+    if argument is not None and option is not None:
+        parser.error(
+            "%s given twice, as an argument and with %s; give it once" % (name, flag)
+        )
+    if argument is None and option is None:
+        parser.error(
+            "the following arguments are required: %s (or %s %s)"
+            % (name, flag, name.upper())
+        )
+    return argument if argument is not None else option  # type: ignore[return-value]
 
 
 # Text saved as UTF-16 without a byte-order mark decodes as UTF-8, with a NUL

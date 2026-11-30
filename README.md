@@ -216,8 +216,8 @@ interpreted as poor fit. The scorer reports both measures and holds
 under-researched records out of the ranking. Scoring the ICP example,
 
 ```bash
-python3 -m gtmkit.scoring --rubric examples/icp/rubric.json \
-  --records examples/icp/accounts.csv
+python3 -m gtmkit.scoring examples/icp/accounts.csv \
+  --rubric examples/icp/rubric.json
 ```
 
 prints this, shown with its Notes column left out and long lines wrapped:
@@ -275,10 +275,10 @@ library (after a pip install, `gtmkit <module>` runs the same command):
 
 ```bash
 python3 -m gtmkit.valuecase case.json          # business case with sensitivity
-python3 -m gtmkit.scoring --rubric r.json --records accounts.csv
+python3 -m gtmkit.scoring accounts.csv --rubric r.json
 python3 -m gtmkit.funnel --target-revenue 4000000 --acv 45000 --stage "mql:0.25"
-python3 -m gtmkit.sizing --spec market.json    # bottom-up vs top-down
-python3 -m gtmkit.pricing --responses survey.csv
+python3 -m gtmkit.sizing market.json           # bottom-up vs top-down
+python3 -m gtmkit.pricing survey.csv
 python3 -m gtmkit.qualify deal.json            # MEDDPICC, confirmed vs assumed
 python3 -m gtmkit.pipeline pipeline.csv --stages stages.json --target 1200000
 ```

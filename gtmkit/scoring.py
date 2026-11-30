@@ -5,7 +5,7 @@ ICP fit scoring, deal qualification (MEDDPICC and friends), and account health.
 Rather than three half-implementations, there is one rubric format and one
 scorer::
 
-    python3 -m gtmkit.scoring --rubric rubric.json --records accounts.csv
+    python3 -m gtmkit.scoring accounts.csv --rubric rubric.json
 
 The feature that makes this worth using instead of a spreadsheet is **coverage**.
 Every scoring model quietly treats missing data as bad data — an account with no
@@ -59,6 +59,7 @@ from .cli import (
     exit_epilog,
     input_name,
     load_json,
+    main_input,
     one_stdin,
     open_input,
     read_text,
@@ -865,11 +866,19 @@ def main(argv: Optional[Sequence[str]] = None, prog: Optional[str] = None) -> in
             "how much of the score had real data behind it."
         ),
     )
-    parser.add_argument("--rubric", required=True, help="path to rubric JSON")
+    parser.add_argument(
+        "records",
+        nargs="?",
+        help="path to records CSV or JSON, or - for standard input",
+    )
+    parser.add_argument(
+        "--rubric", required=True, help="path to rubric JSON, or - for standard input"
+    )
     parser.add_argument(
         "--records",
-        required=True,
-        help="path to records CSV or JSON, or - for standard input",
+        dest="records_option",
+        metavar="RECORDS",
+        help="the same records, given as an option, as before the argument form",
     )
     parser.add_argument(
         "--name-field",
@@ -886,6 +895,9 @@ def main(argv: Optional[Sequence[str]] = None, prog: Optional[str] = None) -> in
         "--out", metavar="FILE", help="write to this file instead of stdout"
     )
     args = parser.parse_args(argv)
+    args.records = main_input(
+        parser, args.records, args.records_option, "records", "--records"
+    )
 
     try:
         one_stdin(RubricError, args.rubric, args.records)

@@ -77,7 +77,7 @@ never buy) — then intersect the cumulative curves.
 
 ```bash
 PYTHONPATH="${CLAUDE_PLUGIN_ROOT}" python3 -m gtmkit.pricing \
-  --responses responses.csv
+  responses.csv
 ```
 
 The CSV needs columns `too_cheap`, `cheap`, `expensive`, `too_expensive`.

@@ -747,6 +747,61 @@ class TestHelp(unittest.TestCase):
                     )
 
 
+class TestMainInputArgument(unittest.TestCase):
+    """valuecase, qualify and pipeline took their input as an argument, while
+    sizing, pricing and scoring took it only as --spec, --responses and
+    --records. Every analysis with an input file now takes it as an argument,
+    and the three options still work."""
+
+    # (analysis, its main input, the option that also gives it, other args)
+    CASES = (
+        ("sizing", example("sizing", "agent-observability-na.json"), "--spec", []),
+        ("pricing", example("pricing", "responses.csv"), "--responses", []),
+        (
+            "scoring",
+            example("icp", "accounts.csv"),
+            "--records",
+            ["--rubric", example("icp", "rubric.json")],
+        ),
+    )
+
+    def test_the_argument_and_the_option_give_the_same_output(self):
+        for name, path, option, extra in self.CASES:
+            with self.subTest(analysis=name):
+                code, out, err = run([name, path, *extra])
+                self.assertEqual((code, err), (0, ""))
+                self.assertTrue(out.startswith("# "), out)
+                self.assertEqual(run([name, option, path, *extra]), (0, out, ""))
+
+    def test_given_both_ways_or_neither_is_a_usage_error(self):
+        for name, path, option, extra in self.CASES:
+            argument = option.lstrip("-")
+            with self.subTest(analysis=name):
+                code, out, err = run([name, path, option, path, *extra])
+                self.assertEqual((code, out), (2, ""))
+                self.assertIn(
+                    "error: %s given twice, as an argument and with %s"
+                    % (argument, option),
+                    err,
+                )
+                code, out, err = run([name, *extra])
+                self.assertEqual((code, out), (2, ""))
+                self.assertIn(
+                    "error: the following arguments are required: %s (or %s %s)"
+                    % (argument, option, argument.upper()),
+                    err,
+                )
+
+    def test_every_analysis_with_an_input_file_takes_it_as_an_argument(self):
+        helper = TestHelp()
+        for name in ANALYSIS_NAMES:
+            parser = helper.parser_of(importlib.import_module("gtmkit.%s" % name).main)
+            positionals = [a.dest for a in parser._actions if not a.option_strings]
+            with self.subTest(analysis=name):
+                # The funnel's input is its flags: there is no file to name.
+                self.assertEqual(len(positionals), 0 if name == "funnel" else 1)
+
+
 class TestByteOrderMark(unittest.TestCase):
     """Notepad's "UTF-8 with BOM" and PowerShell 5's Out-File -Encoding utf8
     write a byte-order mark, and every JSON input was refused with

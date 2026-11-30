@@ -73,7 +73,7 @@ the share multiplier is for, but the multiplier needs a stated basis.
 ### 3. Reconcile
 
 ```bash
-PYTHONPATH="${CLAUDE_PLUGIN_ROOT}" python3 -m gtmkit.sizing --spec market.json
+PYTHONPATH="${CLAUDE_PLUGIN_ROOT}" python3 -m gtmkit.sizing market.json
 ```
 
 The spec holds `name`, `currency`, `bottom_up` (`units`, `attach_rate`,

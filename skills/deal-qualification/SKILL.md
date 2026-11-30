@@ -136,9 +136,9 @@ supports is the believed view. The same rubric runs across it on the scoring
 engine, which holds under-answered deals out of the ranking:
 
 ```bash
-PYTHONPATH="${CLAUDE_PLUGIN_ROOT}" python3 -m gtmkit.scoring \
+PYTHONPATH="${CLAUDE_PLUGIN_ROOT}" python3 -m gtmkit.scoring pipeline.csv \
   --rubric ${CLAUDE_PLUGIN_ROOT}/skills/deal-qualification/assets/meddpicc-rubric.json \
-  --records pipeline.csv --name-field opportunity
+  --name-field opportunity
 ```
 
 A deal at 80% qualification on 45% coverage is not a strong deal. It is an

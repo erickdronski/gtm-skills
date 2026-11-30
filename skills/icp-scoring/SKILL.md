@@ -99,11 +99,11 @@ or JSON.
 
 ```bash
 PYTHONPATH="${CLAUDE_PLUGIN_ROOT}" python3 -m gtmkit.scoring \
-  --rubric rubric.json --records accounts.csv --name-field name
+  accounts.csv --rubric rubric.json --name-field name
 
 # Machine-readable, for feeding a CRM update or a further pass:
 PYTHONPATH="${CLAUDE_PLUGIN_ROOT}" python3 -m gtmkit.scoring \
-  --rubric rubric.json --records accounts.csv --format json
+  accounts.csv --rubric rubric.json --format json
 ```
 
 The engine handles three criterion types — `numeric` with bands, `boolean`, and

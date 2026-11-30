@@ -172,7 +172,7 @@ so you can carry an account id or CRM link through the pipeline.
 
 ```bash
 PYTHONPATH="${CLAUDE_PLUGIN_ROOT}" python3 -m gtmkit.scoring \
-  --rubric rubric.json --records accounts.csv --name-field name
+  accounts.csv --rubric rubric.json --name-field name
 ```
 
 Records sort: ranked and qualified first (by fit, then coverage), then `UNKNOWN`,

@@ -78,6 +78,13 @@ allowed to be. The migration is in the same bullet.
   agent can pipe what it built instead of writing a file. Records on standard
   input are read as JSON when they start with `[` or `{`, as CSV otherwise;
   two inputs cannot both be `-`.
+- `gtmkit sizing market.json`, `gtmkit pricing survey.csv` and
+  `gtmkit scoring accounts.csv --rubric rubric.json` take their input file
+  as an argument, as `valuecase`, `qualify` and `pipeline` always have, so
+  every analysis that reads a file names it the same way. `--spec`,
+  `--responses` and `--records` still work; giving the input both ways is a
+  usage error (exit 2). The `gtmkit` listing, the README and the skills show
+  the argument form.
 - `gtmkit.numbers`, the one strict reader for numbers in CSV and JSON inputs
   and on the command line (see Fixed).
 - New JSON fields, all additive: `summary.payback_relapse`,

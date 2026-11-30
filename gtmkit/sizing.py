@@ -5,7 +5,7 @@ produces a different one. What carries weight in a board room or an investment
 memo is *two independent estimates and an explanation of the gap between them*.
 That is what this module produces::
 
-    python3 -m gtmkit.sizing --spec examples/sizing/dev-tools.json
+    python3 -m gtmkit.sizing examples/sizing/agent-observability-na.json
 
 Bottom-up multiplies countable units by price. Top-down takes a published
 market total and carves it down by share. When they land within a factor of two
@@ -36,7 +36,7 @@ import json
 import sys
 from typing import Any, Dict, List, Mapping, Optional, Sequence
 
-from .cli import emit, exit_epilog, load_json, open_input, run
+from .cli import emit, exit_epilog, load_json, main_input, open_input, run
 from .evidence import EvidenceError, validate_input
 from .fmt import fmt_count, fmt_currency, fmt_pct, table
 
@@ -451,9 +451,15 @@ def main(argv: Optional[Sequence[str]] = None, prog: Optional[str] = None) -> in
         description=("Size a market bottom-up and top-down, and reconcile the two."),
     )
     parser.add_argument(
-        "--spec",
-        required=True,
+        "spec",
+        nargs="?",
         help="path to the sizing JSON spec, or - for standard input",
+    )
+    parser.add_argument(
+        "--spec",
+        dest="spec_option",
+        metavar="SPEC",
+        help="the same, given as an option, as before the argument form",
     )
     parser.add_argument(
         "--format",
@@ -465,6 +471,7 @@ def main(argv: Optional[Sequence[str]] = None, prog: Optional[str] = None) -> in
         "--out", metavar="FILE", help="write to this file instead of stdout"
     )
     args = parser.parse_args(argv)
+    args.spec = main_input(parser, args.spec, args.spec_option, "spec", "--spec")
 
     try:
         with open_input(args.spec, SizingError) as handle:

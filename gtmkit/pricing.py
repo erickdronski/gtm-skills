@@ -5,7 +5,7 @@ is this *too cheap* (you'd doubt the quality), *cheap* (a bargain), *expensive*
 (you'd have to think), and *too expensive* (you'd never buy) — then intersects
 the resulting cumulative curves::
 
-    python3 -m gtmkit.pricing --responses examples/pricing/responses.csv
+    python3 -m gtmkit.pricing examples/pricing/responses.csv
 
 What this implementation does that most spreadsheet versions do not:
 
@@ -35,7 +35,7 @@ import json
 import sys
 from typing import Any, Dict, List, Optional, Sequence, Tuple
 
-from .cli import emit, exit_epilog, open_input, run
+from .cli import emit, exit_epilog, main_input, open_input, run
 from .fmt import fmt_count, fmt_currency, table
 from .numbers import NumberError, parse_number
 
@@ -539,12 +539,18 @@ def main(argv: Optional[Sequence[str]] = None, prog: Optional[str] = None) -> in
         ),
     )
     parser.add_argument(
-        "--responses",
-        required=True,
+        "responses",
+        nargs="?",
         help=(
             "CSV with columns: too_cheap, cheap, expensive, too_expensive "
             "(- reads standard input)"
         ),
+    )
+    parser.add_argument(
+        "--responses",
+        dest="responses_option",
+        metavar="RESPONSES",
+        help="the same, given as an option, as before the argument form",
     )
     parser.add_argument(
         "--currency",
@@ -564,6 +570,9 @@ def main(argv: Optional[Sequence[str]] = None, prog: Optional[str] = None) -> in
         "--out", metavar="FILE", help="write to this file instead of stdout"
     )
     args = parser.parse_args(argv)
+    args.responses = main_input(
+        parser, args.responses, args.responses_option, "responses", "--responses"
+    )
 
     try:
         with open_input(args.responses, PricingError, "utf-8-sig", "") as handle:
