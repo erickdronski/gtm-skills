@@ -96,7 +96,7 @@ allowed to be. The migration is in the same bullet.
   `non-numeric price`.
 - Amounts and rates on the command line are read like file values, so
   `4,000,000` and `$45,000` are accepted.
-- 581 tests, up from 504, including a subprocess test of each stream
+- 583 tests, up from 504, including a subprocess test of each stream
   failure and `tests/test_hostile.py` for every input that used to end in a
   traceback.
 
