@@ -64,7 +64,8 @@ import sys
 from typing import Any, Dict, List, Mapping, Optional, Sequence, Tuple
 
 from . import finance
-from .cli import NUL_TEXT, emit, exit_epilog, load_json, run
+from .cli import emit, exit_epilog, load_json, read_text, run
+from .cli import input_name as _shown
 from .evidence import (
     EvidenceError,
     Input,
@@ -1122,20 +1123,14 @@ def _build_cost(raw: Any, index: int, horizon: int, seen_ids: set) -> CostLine:
 def load_spec(path: str) -> ValueCase:
     """Read and validate a spec file from disk."""
     try:
-        # utf-8-sig, as open_input reads: a byte-order mark is not an error.
-        with open(path, "r", encoding="utf-8-sig") as handle:
-            text = handle.read()
-        if "\x00" in text:
-            raise SpecError("%s is not UTF-8 text: %s" % (path, NUL_TEXT))
+        # Read as open_input reads: a byte-order mark is not an error, and
+        # "-" is standard input.
+        text = read_text(path, SpecError)
         raw = load_json(text, path, SpecError)
     except FileNotFoundError:
         raise SpecError("no such spec file: %s" % path)
     except json.JSONDecodeError as exc:
-        raise SpecError("%s is not valid JSON: %s" % (path, exc)) from exc
-    except UnicodeDecodeError as exc:
-        raise SpecError("%s is not UTF-8 text: %s" % (path, exc)) from exc
-    except OSError as exc:
-        raise SpecError("cannot read %s: %s" % (path, exc.strerror or exc)) from exc
+        raise SpecError("%s is not valid JSON: %s" % (_shown(path), exc)) from exc
     return validate_spec(raw)
 
 
@@ -1157,7 +1152,9 @@ def main(argv: Optional[Sequence[str]] = None, prog: Optional[str] = None) -> in
             "share, or the full JSON model."
         ),
     )
-    parser.add_argument("spec", help="path to the business-case JSON spec")
+    parser.add_argument(
+        "spec", help="path to the business-case JSON spec, or - for standard input"
+    )
     parser.add_argument(
         "--format",
         choices=("markdown", "json", "html"),

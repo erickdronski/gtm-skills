@@ -38,7 +38,7 @@ import re
 import sys
 from typing import Any, Dict, List, Mapping, Optional, Sequence, Tuple
 
-from .cli import emit, exit_epilog, finite_number, load_json, open_input, run
+from .cli import emit, exit_epilog, finite_number, load_json, one_stdin, open_input, run
 from .evidence import EvidenceError, grade_evidence, validate_input
 from .fmt import fmt_currency, fmt_pct, table
 from .numbers import MAX_MAGNITUDE, NumberError, parse_number
@@ -1230,7 +1230,10 @@ def main(argv: Optional[Sequence[str]] = None, prog: Optional[str] = None) -> in
             "commit view, and hygiene flags, from a pipeline export."
         ),
     )
-    parser.add_argument("records", help="pipeline CSV or JSON, one row per open deal")
+    parser.add_argument(
+        "records",
+        help="pipeline CSV or JSON, one row per open deal (- reads standard input)",
+    )
     parser.add_argument(
         "--stages",
         help="stage model JSON with sourced probabilities (default: a labelled "
@@ -1279,6 +1282,7 @@ def main(argv: Optional[Sequence[str]] = None, prog: Optional[str] = None) -> in
     args = parser.parse_args(argv)
 
     try:
+        one_stdin(PipelineError, args.records, args.stages)
         if args.stages:
             with open_input(args.stages, PipelineError) as handle:
                 model = load_stage_model(load_json(handle, args.stages, PipelineError))

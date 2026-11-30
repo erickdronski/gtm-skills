@@ -541,7 +541,10 @@ def main(argv: Optional[Sequence[str]] = None, prog: Optional[str] = None) -> in
     parser.add_argument(
         "--responses",
         required=True,
-        help="CSV with columns: too_cheap, cheap, expensive, too_expensive",
+        help=(
+            "CSV with columns: too_cheap, cheap, expensive, too_expensive "
+            "(- reads standard input)"
+        ),
     )
     parser.add_argument(
         "--currency",

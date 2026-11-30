@@ -450,7 +450,11 @@ def main(argv: Optional[Sequence[str]] = None, prog: Optional[str] = None) -> in
         epilog=exit_epilog(),
         description=("Size a market bottom-up and top-down, and reconcile the two."),
     )
-    parser.add_argument("--spec", required=True, help="path to the sizing JSON spec")
+    parser.add_argument(
+        "--spec",
+        required=True,
+        help="path to the sizing JSON spec, or - for standard input",
+    )
     parser.add_argument(
         "--format",
         choices=("markdown", "json"),

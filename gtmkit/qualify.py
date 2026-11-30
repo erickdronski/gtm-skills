@@ -42,7 +42,7 @@ import sys
 from importlib import resources
 from typing import Any, Dict, List, Mapping, Optional, Sequence, Tuple
 
-from .cli import emit, exit_epilog, load_json, open_input, run
+from .cli import emit, exit_epilog, load_json, one_stdin, open_input, run
 from .evidence import MIN_SOURCE_CHARS, weasel_phrases
 from .fmt import fmt_currency, fmt_pct, table
 from .numbers import NumberError, parse_number
@@ -1259,7 +1259,9 @@ def main(argv: Optional[Sequence[str]] = None, prog: Optional[str] = None) -> in
             "from what is only believed, and name the next thing to confirm."
         ),
     )
-    parser.add_argument("deal", help="path to the deal spec JSON")
+    parser.add_argument(
+        "deal", help="path to the deal spec JSON, or - for standard input"
+    )
     parser.add_argument(
         "--rubric", help="qualification rubric JSON (default: the shipped MEDDPICC one)"
     )
@@ -1278,6 +1280,7 @@ def main(argv: Optional[Sequence[str]] = None, prog: Optional[str] = None) -> in
     args = parser.parse_args(argv)
 
     try:
+        one_stdin(QualifyError, args.deal, args.rubric)
         rubric = load_rubric(args.rubric)
         with open_input(args.deal, QualifyError) as handle:
             spec = load_json(handle, args.deal, QualifyError)

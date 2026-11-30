@@ -71,6 +71,12 @@ allowed to be. The migration is in the same bullet.
   `gtmkit init qualify` print the `value-case` and `deal` starters, so each
   name works in the other place. `gtmkit help <analysis>` shows that
   analysis's help, and `gtmkit <analysis> --version` prints the version.
+- `-` reads an input from standard input in every analysis (the value-case
+  spec, `sizing --spec`, `scoring --records` or `--rubric`, `pricing
+  --responses`, the deal spec, the pipeline records or `--stages`), so an
+  agent can pipe what it built instead of writing a file. Records on standard
+  input are read as JSON when they start with `[` or `{`, as CSV otherwise;
+  two inputs cannot both be `-`.
 - `gtmkit.numbers`, the one strict reader for numbers in CSV and JSON inputs
   and on the command line (see Fixed).
 - New JSON fields, all additive: `summary.payback_relapse`,

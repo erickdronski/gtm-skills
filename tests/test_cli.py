@@ -932,6 +932,59 @@ class TestStreams(unittest.TestCase):
         ):
             cli.run(broken, [], prog="gtmkit sizing")
 
+    def test_a_dash_reads_standard_input(self):
+        # "gtmkit valuecase -" said "no such spec file: -", so an agent could
+        # not pipe a spec it had built in memory.
+        cases = (
+            (["valuecase"], NORTHWIND),
+            (["sizing", "--spec"], example("sizing", "agent-observability-na.json")),
+            (
+                ["scoring", "--rubric", example("icp", "rubric.json"), "--records"],
+                example("icp", "accounts.csv"),
+            ),
+            (["pricing", "--responses"], example("pricing", "responses.csv")),
+            (["qualify"], example("deal", "kestrel-expansion.json")),
+        )
+        for prefix, path in cases:
+            with self.subTest(analysis=prefix[0]):
+                extra = ["--as-of", "2026-10-06"] if prefix[0] == "qualify" else []
+                with open(path, "rb") as handle:
+                    data = handle.read()
+                proc = self.child(
+                    "-m", "gtmkit", *prefix, "-", *extra, stdin=subprocess.PIPE
+                )
+                out, err = proc.communicate(data, timeout=60)
+                self.assertEqual(proc.returncode, 0, err)
+                self.assertEqual(out.decode("utf-8"), run([*prefix, path, *extra])[1])
+
+    def test_json_records_on_standard_input_are_read_as_json(self):
+        proc = self.child(
+            "-m",
+            "gtmkit",
+            "scoring",
+            "--rubric",
+            example("icp", "rubric.json"),
+            "--records",
+            "-",
+            "--format",
+            "json",
+            stdin=subprocess.PIPE,
+        )
+        out, err = proc.communicate(b'[{"name": "A", "employees": 900}]', timeout=60)
+        self.assertEqual(proc.returncode, 0, err)
+        self.assertEqual(json.loads(out)["results"][0]["record"]["name"], "A")
+
+    def test_only_one_input_can_be_standard_input(self):
+        for argv in (
+            ["scoring", "--rubric", "-", "--records", "-"],
+            ["pipeline", "-", "--stages", "-"],
+            ["qualify", "-", "--rubric", "-"],
+        ):
+            with self.subTest(analysis=argv[0]):
+                code, out, err = run(argv)
+                self.assertEqual((code, out), (2, ""))
+                self.assertIn("only one input can come from standard input", err)
+
     def test_library_modules_say_they_are_not_commands(self):
         for name in ("evidence", "expr", "finance", "fmt", "numbers", "report"):
             with self.subTest(module=name):

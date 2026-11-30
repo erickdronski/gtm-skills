@@ -47,12 +47,16 @@ __all__ = [
     "ANALYSES",
     "NUL_TEXT",
     "STARTERS",
+    "STDIN",
     "emit",
     "exit_epilog",
     "finite_number",
+    "input_name",
     "load_json",
     "main",
+    "one_stdin",
     "open_input",
+    "read_text",
     "run",
     "starter_bytes",
 ]
@@ -318,21 +322,63 @@ def open_input(
     of a traceback. A missing file still raises FileNotFoundError, for the
     caller to report in its own words.
     """
-    try:
-        with open(path, encoding=encoding, newline=newline) as handle:
-            text = handle.read()
-    except UnicodeDecodeError as exc:
-        raise error("%s is not UTF-8 text: %s" % (path, exc)) from exc
-    except FileNotFoundError:
-        raise
-    except OSError as exc:
-        raise error("cannot read %s: %s" % (path, exc.strerror or exc)) from exc
-    if "\x00" in text:
-        raise error("%s is not UTF-8 text: %s" % (path, NUL_TEXT))
+    text = read_text(path, error, encoding, newline)
     try:
         yield io.StringIO(text, newline="")
     except csv.Error as exc:
-        raise error("%s is not valid CSV: %s" % (path, exc)) from exc
+        raise error("%s is not valid CSV: %s" % (input_name(path), exc)) from exc
+
+
+#: The path that means standard input, as in most command-line tools.
+STDIN = "-"
+
+
+def input_name(path: str) -> str:
+    """How an input is named in a message: its path, or "standard input"."""
+    return "standard input" if path == STDIN else path
+
+
+def read_text(
+    path: str,
+    error: Type[Exception],
+    encoding: str = "utf-8-sig",
+    newline: Optional[str] = None,
+) -> str:
+    """The text of an input file, or of standard input when ``path`` is "-".
+
+    An agent that builds a spec in memory can pipe it in (``gtmkit valuecase
+    -``) instead of writing a file first. Standard input is decoded the same
+    way as a file, so a byte-order mark, UTF-16 and NUL bytes are reported the
+    same way. A missing file raises FileNotFoundError for the caller.
+    """
+    name = input_name(path)
+    try:
+        if path == STDIN:
+            if sys.stdin is None:
+                raise error("standard input is closed")
+            # A replaced stdin (under a test harness) has no byte buffer.
+            raw = getattr(sys.stdin, "buffer", None)
+            text = sys.stdin.read() if raw is None else raw.read().decode(encoding)
+            if newline is None:
+                text = text.replace("\r\n", "\n").replace("\r", "\n")
+        else:
+            with open(path, encoding=encoding, newline=newline) as handle:
+                text = handle.read()
+    except UnicodeDecodeError as exc:
+        raise error("%s is not UTF-8 text: %s" % (name, exc)) from exc
+    except FileNotFoundError:
+        raise
+    except OSError as exc:
+        raise error("cannot read %s: %s" % (name, exc.strerror or exc)) from exc
+    if "\x00" in text:
+        raise error("%s is not UTF-8 text: %s" % (name, NUL_TEXT))
+    return text
+
+
+def one_stdin(error: Type[Exception], *paths: Optional[str]) -> None:
+    """Refuse two inputs that both say "-": standard input can be read once."""
+    if sum(1 for path in paths if path == STDIN) > 1:
+        raise error("only one input can come from standard input (-)")
 
 
 def load_json(source: Union[str, TextIO], path: str, error: Type[Exception]) -> Any:
@@ -347,7 +393,9 @@ def load_json(source: Union[str, TextIO], path: str, error: Type[Exception]) -> 
     try:
         return json.loads(text)
     except RecursionError:
-        raise error("%s is nested too deeply to read as JSON" % path) from None
+        raise error(
+            "%s is nested too deeply to read as JSON" % input_name(path)
+        ) from None
 
 
 def starter_bytes(kind: str) -> bytes:

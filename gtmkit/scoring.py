@@ -45,13 +45,25 @@ Rubric format (see ``skills/icp-scoring/references/rubric-format.md``)::
 from __future__ import annotations
 
 import argparse
+import contextlib
 import csv
+import io
 import json
 import re
 import sys
-from typing import Any, Dict, List, Mapping, Optional, Sequence, Tuple
+from typing import Any, Dict, Iterator, List, Mapping, Optional, Sequence, Tuple
 
-from .cli import emit, exit_epilog, load_json, open_input, run
+from .cli import (
+    STDIN,
+    emit,
+    exit_epilog,
+    input_name,
+    load_json,
+    one_stdin,
+    open_input,
+    read_text,
+    run,
+)
 from .fmt import fmt_pct, table
 from .numbers import NumberError, is_finite, parse_number
 
@@ -796,26 +808,49 @@ def _label(record: Mapping[str, Any], name_field: str) -> str:
 
 
 def load_records(path: str) -> List[Dict[str, Any]]:
-    """Load records from CSV or JSON, inferring from the extension."""
+    """Load records from CSV or JSON, inferring from the extension.
+
+    Standard input ("-") has no extension, so it is read as JSON when its
+    first character is "[" or "{", and as CSV otherwise.
+    """
+    if path == STDIN:
+        text = read_text(path, RubricError, "utf-8-sig", "")
+        if text.lstrip()[:1] in ("[", "{"):
+            return _json_records(load_json(text, path, RubricError), path)
+        with _csv_errors(path):
+            return list(csv.DictReader(io.StringIO(text, newline="")))
     if path.lower().endswith(".json"):
         with open_input(path, RubricError) as handle:
-            data = load_json(handle, path, RubricError)
-        if isinstance(data, dict):
-            data = data.get("records", [])
-        if not isinstance(data, list):
-            raise RubricError(
-                "%s must contain a JSON array of records (or an object with a "
-                "'records' array)" % path
-            )
-        for number, record in enumerate(data, start=1):
-            if not isinstance(record, dict):
-                raise RubricError(
-                    "%s: record %d is %r, not an object of field values"
-                    % (path, number, record)
-                )
-        return data
+            return _json_records(load_json(handle, path, RubricError), path)
     with open_input(path, RubricError, "utf-8-sig", "") as handle:
         return list(csv.DictReader(handle))
+
+
+@contextlib.contextmanager
+def _csv_errors(path: str) -> Iterator[None]:
+    try:
+        yield
+    except csv.Error as exc:
+        raise RubricError("%s is not valid CSV: %s" % (input_name(path), exc)) from exc
+
+
+def _json_records(data: Any, path: str) -> List[Dict[str, Any]]:
+    """The records in parsed JSON: an array, or an object with "records"."""
+    name = input_name(path)
+    if isinstance(data, dict):
+        data = data.get("records", [])
+    if not isinstance(data, list):
+        raise RubricError(
+            "%s must contain a JSON array of records (or an object with a "
+            "'records' array)" % name
+        )
+    for number, record in enumerate(data, start=1):
+        if not isinstance(record, dict):
+            raise RubricError(
+                "%s: record %d is %r, not an object of field values"
+                % (name, number, record)
+            )
+    return data
 
 
 def main(argv: Optional[Sequence[str]] = None, prog: Optional[str] = None) -> int:
@@ -828,7 +863,11 @@ def main(argv: Optional[Sequence[str]] = None, prog: Optional[str] = None) -> in
         ),
     )
     parser.add_argument("--rubric", required=True, help="path to rubric JSON")
-    parser.add_argument("--records", required=True, help="path to records CSV or JSON")
+    parser.add_argument(
+        "--records",
+        required=True,
+        help="path to records CSV or JSON, or - for standard input",
+    )
     parser.add_argument(
         "--name-field",
         default="name",
@@ -846,6 +885,7 @@ def main(argv: Optional[Sequence[str]] = None, prog: Optional[str] = None) -> in
     args = parser.parse_args(argv)
 
     try:
+        one_stdin(RubricError, args.rubric, args.records)
         with open_input(args.rubric, RubricError) as handle:
             rubric = Rubric(load_json(handle, args.rubric, RubricError))
         records = load_records(args.records)
