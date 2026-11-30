@@ -14,6 +14,7 @@ variables is a hard error.
 from __future__ import annotations
 
 import ast
+import functools
 import math
 from typing import Any, Dict, Mapping
 
@@ -76,6 +77,16 @@ def _parse(expression: Any) -> ast.Expression:
     """Parse a formula, refusing what the evaluator cannot safely walk."""
     if not isinstance(expression, str) or not expression.strip():
         raise ExpressionError("formula must be a non-empty string")
+    return _parse_text(expression)
+
+
+# A business case evaluates each formula many times: once per year, and again
+# for every sensitivity bound and attribution nudge. Parsing and walking the
+# tree each time was most of the run time. The tree is only ever read, so one
+# parse per distinct formula serves every evaluation; a failed parse raises
+# each time, as before.
+@functools.lru_cache(maxsize=4096)
+def _parse_text(expression: str) -> ast.Expression:
     if "\x00" in expression:
         raise ExpressionError("formula contains a NUL character")
     if len(expression) > MAX_FORMULA_CHARS:

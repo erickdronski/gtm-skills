@@ -8,13 +8,16 @@ with no README at all.
 import contextlib
 import io
 import json
+import math
 import os
 import re
 import tempfile
+import time
 import unittest
 from copy import deepcopy
+from unittest import mock
 
-from gtmkit import valuecase
+from gtmkit import finance, valuecase
 from gtmkit.valuecase import SpecError, load_spec, validate_spec
 
 REPO_ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
@@ -747,6 +750,101 @@ class TestSameOutputOnEveryPython(unittest.TestCase):
         case = load_spec(EXAMPLE)
         self.assertEqual(repr(case.sensitivity()[0]["swing"]), "311568.894")
         self.assertEqual(repr(case.summary()["npv"]), "105193.0378578717")
+
+
+class TestLargeCases(unittest.TestCase):
+    """Sensitivity used to re-evaluate every driver for every ranged input, so
+    run time grew with the square of the case: 300 drivers took 5 seconds,
+    1,000 about a minute, and 3,000 over ten. An override now re-evaluates only
+    the drivers that read the overridden input, and each period's total is
+    exactly rounded, so the figures equal adding every driver afresh."""
+
+    def spec(self, n):
+        spec = minimal_spec()
+        template = spec["drivers"][0]
+        spec["shared_inputs"] = {"shared_rate": deepcopy(template["inputs"]["rate"])}
+        drivers = []
+        for i in range(n):
+            driver = deepcopy(template)
+            driver["id"] = "d%d" % i
+            driver["label"] = "Driver %d" % i
+            # Values that do not add up exactly, so the order of addition
+            # would show in the last bits if it mattered.
+            driver["inputs"]["volume"]["value"] = 1000 + 37.1 * i
+            driver["inputs"]["unit_value"]["value"] = 50 + i / 7
+            if i % 5 == 0:
+                driver["inputs"]["rate"] = {"ref": "shared_rate"}
+            drivers.append(driver)
+        spec["drivers"] = drivers
+        return spec
+
+    def afresh(self, case, inp=None, value=None):
+        """Every driver's schedule added up from scratch, ``inp`` at ``value``."""
+        columns = zip(
+            *(
+                driver.schedule(
+                    case.horizon,
+                    {n: value for n, ref in driver.inputs.items() if ref is inp},
+                )
+                for driver in case.drivers
+            )
+        )
+        return [math.fsum(column) for column in columns]
+
+    def test_overridden_totals_equal_adding_every_driver_afresh(self):
+        case = validate_spec(self.spec(40))
+        costs = case.cost_flows()
+        self.assertEqual(case.benefit_flows(), self.afresh(case))
+        rows = case.sensitivity()
+        self.assertEqual(len(rows), 1 + 32)  # the shared rate, and 32 inline ones
+        for row in rows:
+            driver = next(d for d in case.drivers if d.id == row["driver_id"])
+            inp = driver.inputs[row["input"]]
+            for bound, npv in (
+                (row["low"], row["npv_low"]),
+                (row["high"], row["npv_high"]),
+            ):
+                with self.subTest(driver=row["driver_id"], bound=bound):
+                    expected = self.afresh(case, inp, bound)
+                    overrides = {row["driver_id"]: {row["input"]: bound}}
+                    self.assertEqual(case.benefit_flows(overrides), expected)
+                    net = [b - c for b, c in zip(expected, costs)]
+                    self.assertEqual(npv, finance.npv(case.discount_rate, net))
+
+    def test_an_override_evaluates_only_the_drivers_that_read_it(self):
+        case = validate_spec(self.spec(60))
+        calls = []
+        original = valuecase.Driver.annual_value
+
+        def counting(driver, overrides=None):
+            calls.append(driver.id)
+            return original(driver, overrides)
+
+        with mock.patch.object(valuecase.Driver, "annual_value", counting):
+            case.sensitivity()
+            case.floor_case()
+        # The base once per driver, each of the 48 inline rates at two bounds,
+        # the shared rate's 12 drivers at two bounds, and the floor's 60.
+        self.assertEqual(len(calls), 60 + 2 * 48 + 2 * 12 + 60)
+
+    def test_the_tornado_is_computed_once_and_callers_get_copies(self):
+        case = validate_spec(self.spec(5))
+        first = case.sensitivity()
+        first[0]["swing"] = -1.0
+        first.clear()
+        self.assertGreater(case.sensitivity()[0]["swing"], 0)
+
+    def test_a_case_with_3000_drivers_renders_in_seconds(self):
+        spec = minimal_spec()
+        spec["drivers"] = [
+            dict(deepcopy(spec["drivers"][0]), id="d%d" % i, label="Driver %d" % i)
+            for i in range(3000)
+        ]
+        case = validate_spec(spec)
+        start = time.perf_counter()
+        brief = case.to_markdown()
+        self.assertLess(time.perf_counter() - start, 30)
+        self.assertIn("## Headline", brief)
 
 
 class TestAdverseBounds(unittest.TestCase):

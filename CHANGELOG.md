@@ -206,6 +206,18 @@ allowed to be. The migration is in the same bullet.
   every grid price. Each column is now sorted once and counted by bisection;
   on the same machine 3,000 responses take 0.05 seconds and 20,000 about
   0.25, with the same points.
+- **Value-case sensitivity was quadratic.** Every ranged input re-evaluated
+  every driver, and every evaluation parsed its formula again, so a case
+  with 300 drivers took 5 seconds, 1,000 about a minute and 3,000 over six
+  minutes. An override now re-evaluates only the drivers that read the
+  overridden input, each formula is parsed once, and the tornado is computed
+  once for the brief, the floor case and the advice: 3,000 drivers take
+  about a second on Python 3.9 and 0.7 seconds on 3.12 on the same machine.
+  Each year's benefit total is now exactly rounded (`math.fsum`), as the
+  cost and summary totals already were, which is what makes recomputing one
+  driver exact; in a case with many drivers a total in the JSON can differ
+  from 0.4.2 in its last digits. The shipped example's brief, JSON and HTML
+  report are unchanged byte for byte.
 - **A Van Westendorp plateau was reported as one price.** When every "too
   cheap" answer was at most £40 and every "too expensive" answer at least
   £47, nobody rejected any price between them, but the report said "Optimal

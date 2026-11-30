@@ -58,10 +58,11 @@ Design choices worth knowing about:
 from __future__ import annotations
 
 import argparse
+import copy
 import json
 import math
 import sys
-from typing import Any, Dict, List, Mapping, Optional, Sequence, Tuple
+from typing import Any, Dict, Iterable, List, Mapping, Optional, Sequence, Tuple
 
 from . import finance
 from .cli import emit, exit_epilog, load_json, read_text, run
@@ -126,6 +127,31 @@ BRIEF_ROWS = 12
 
 class SpecError(ValueError):
     """Raised when a business-case spec is structurally invalid."""
+
+
+def _expansion(values: Iterable[float]) -> List[float]:
+    """Non-overlapping partial sums whose exact total is the total of ``values``.
+
+    Shewchuk's algorithm, the one math.fsum uses internally: fsum of the
+    returned list plus further terms equals fsum of ``values`` plus those
+    terms, exactly. A value or sum beyond a float's range leaves an infinity
+    or NaN in the list, which the caller detects.
+    """
+    partials: List[float] = []
+    for value in values:
+        x = value
+        i = 0
+        for y in partials:
+            if abs(x) < abs(y):
+                x, y = y, x
+            high = x + y
+            low = y - (high - x)
+            if low:
+                partials[i] = low
+                i += 1
+            x = high
+        partials[i:] = [x]
+    return partials
 
 
 class Driver:
@@ -249,17 +275,84 @@ class ValueCase:
         self.drivers = drivers
         self.costs = costs
         self.meta = dict(meta or {})
+        # Computed on first use. A case is not changed after it is built, so
+        # each is computed once however many renderers ask (see benefit_flows).
+        self._schedules: Optional[List[List[float]]] = None
+        self._partials: Optional[List[List[float]]] = None
+        self._uses: Optional[Dict[Input, List[Tuple[int, str]]]] = None
+        self._sensitivity: Optional[List[Dict[str, Any]]] = None
 
     # -- cash flows ------------------------------------------------------
 
     def benefit_flows(
         self, overrides: Optional[Mapping[str, Mapping[str, float]]] = None
     ) -> List[float]:
-        # References to the same declared input resolve to one Input object.
-        # Separate inline declarations stay independent, even with identical names.
+        """Total benefit by period, with any inputs overridden.
+
+        Each period's total is exactly rounded (math.fsum), so it does not
+        depend on the order the drivers are added in. That is what lets an
+        override recompute only the drivers that read the overridden inputs:
+        the sensitivity of a case with n ranged inputs used to re-evaluate all
+        n drivers for each input, and a 1,000-driver case took about a minute.
+        The base total is kept as an exact expansion (its partial sums), so
+        replacing one driver's values gives the same total, bit for bit, as
+        adding every driver's values afresh.
+        """
+        values = self._override_values(overrides)
+        schedules = self._base_schedules()
+        changed: Dict[int, List[float]] = {}
+        uses = self._input_uses()
+        for inp in values:
+            for index, _ in uses.get(inp, ()):
+                if index not in changed:
+                    driver = self.drivers[index]
+                    changed[index] = driver.schedule(
+                        self.horizon,
+                        {
+                            name: values[ref]
+                            for name, ref in driver.inputs.items()
+                            if ref in values
+                        },
+                    )
+        partials = self._base_partials()
+        totals = []
+        for period in range(self.horizon + 1):
+            terms = list(partials[period])
+            for index, schedule in changed.items():
+                terms.append(-schedules[index][period])
+                terms.append(schedule[period])
+            try:
+                total = math.fsum(terms)
+            except (OverflowError, ValueError):
+                total = math.inf  # replaced just below
+            if not math.isfinite(total):
+                # Only a total beyond a float's range gets here. Add the
+                # drivers one by one, as before, so the infinity reaches the
+                # cash-flow check that reports it.
+                total = 0.0
+                for index, schedule in enumerate(schedules):
+                    total += changed.get(index, schedule)[period]
+            totals.append(total)
+        return totals
+
+    def _override_values(
+        self, overrides: Optional[Mapping[str, Mapping[str, float]]]
+    ) -> Dict[Input, float]:
+        """The overridden value of each declared input, by Input object.
+
+        References to the same declared input resolve to one Input object.
+        Separate inline declarations stay independent, even with identical
+        names.
+        """
         values: Dict[Input, float] = {}
-        for driver in self.drivers:
-            for name, value in (overrides or {}).get(driver.id, {}).items():
+        if not overrides:
+            return values
+        drivers = {driver.id: driver for driver in self.drivers}
+        for driver_id, named in overrides.items():
+            driver = drivers.get(driver_id)
+            if driver is None:
+                continue
+            for name, value in named.items():
                 inp = driver.inputs.get(name)
                 if inp is None:
                     continue
@@ -268,17 +361,31 @@ class ValueCase:
                         "conflicting overrides for shared input %r" % inp.name
                     )
                 values[inp] = value
+        return values
 
-        totals = [0.0] * (self.horizon + 1)
-        for driver in self.drivers:
-            driver_overrides = {
-                name: values[inp]
-                for name, inp in driver.inputs.items()
-                if inp in values
-            }
-            for i, value in enumerate(driver.schedule(self.horizon, driver_overrides)):
-                totals[i] += value
-        return totals
+    def _base_schedules(self) -> List[List[float]]:
+        if self._schedules is None:
+            self._schedules = [d.schedule(self.horizon) for d in self.drivers]
+        return self._schedules
+
+    def _base_partials(self) -> List[List[float]]:
+        if self._partials is None:
+            schedules = self._base_schedules()
+            self._partials = [
+                _expansion(schedule[period] for schedule in schedules)
+                for period in range(self.horizon + 1)
+            ]
+        return self._partials
+
+    def _input_uses(self) -> Dict[Input, List[Tuple[int, str]]]:
+        """Every (driver index, name) that reads each declared input."""
+        if self._uses is None:
+            uses: Dict[Input, List[Tuple[int, str]]] = {}
+            for index, driver in enumerate(self.drivers):
+                for name, inp in driver.inputs.items():
+                    uses.setdefault(inp, []).append((index, name))
+            self._uses = uses
+        return self._uses
 
     def cost_flows(self) -> List[float]:
         totals = [0.0] * (self.horizon + 1)
@@ -312,8 +419,7 @@ class ValueCase:
     def driver_contributions(self) -> List[Dict[str, Any]]:
         """NPV contributed by each driver, with its evidence grade."""
         out = []
-        for driver in self.drivers:
-            flows = driver.schedule(self.horizon)
+        for driver, flows in zip(self.drivers, self._base_schedules()):
             out.append(
                 {
                     "id": driver.id,
@@ -329,13 +435,19 @@ class ValueCase:
 
     def sensitivity(self) -> List[Dict[str, Any]]:
         """One-at-a-time tornado over every input that declares a range."""
+        # The brief, the floor case and the largest-assumption advice each ask
+        # for the tornado; it is computed once and each caller gets a copy.
+        if self._sensitivity is None:
+            self._sensitivity = self._compute_sensitivity()
+        return copy.deepcopy(self._sensitivity)
+
+    def _compute_sensitivity(self) -> List[Dict[str, Any]]:
         base = self.npv_with()
         rows: List[Dict[str, Any]] = []
         uses: Dict[Input, List[Tuple[Driver, str]]] = {}
-        for driver in self.drivers:
-            for name, inp in driver.inputs.items():
-                if inp.low is not None or inp.high is not None:
-                    uses.setdefault(inp, []).append((driver, name))
+        for inp, references in self._input_uses().items():
+            if inp.low is not None or inp.high is not None:
+                uses[inp] = [(self.drivers[i], name) for i, name in references]
 
         for inp, members in uses.items():
             driver, name = members[0]
@@ -402,8 +514,8 @@ class ValueCase:
         bucket rather than $200k of pure assumption.
         """
         contributions: List[Tuple[str, float]] = []
-        for driver in self.drivers:
-            driver_npv = finance.npv(self.discount_rate, driver.schedule(self.horizon))
+        for driver, flows in zip(self.drivers, self._base_schedules()):
+            driver_npv = finance.npv(self.discount_rate, flows)
             for name, share in driver.input_shares().items():
                 contributions.append(
                     (driver.inputs[name].confidence, driver_npv * share)
@@ -421,8 +533,8 @@ class ValueCase:
         and the last one most business cases can answer.
         """
         rows: List[Dict[str, Any]] = []
-        for driver in self.drivers:
-            driver_npv = finance.npv(self.discount_rate, driver.schedule(self.horizon))
+        for driver, flows in zip(self.drivers, self._base_schedules()):
+            driver_npv = finance.npv(self.discount_rate, flows)
             for name, share in driver.input_shares().items():
                 inp = driver.inputs[name]
                 rows.append(
