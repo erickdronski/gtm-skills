@@ -42,7 +42,7 @@ from .cli import emit, open_input
 from .evidence import EvidenceError, grade_evidence, validate_input
 from .fmt import fmt_currency, fmt_pct, table
 from .numbers import NumberError, parse_number
-from .scoring import RubricError, load_records
+from .scoring import RubricError, column_key, load_records
 
 __all__ = [
     "CATEGORIES",
@@ -123,8 +123,8 @@ class PipelineError(ValueError):
     """Raised for pipelines or stage models that cannot support a forecast."""
 
 
-def _norm(value: Any) -> str:
-    return re.sub(r"[\s\-]+", "_", str(value).strip().lower())
+# Headers, stage ids and categories match as the scorer matches columns.
+_norm = column_key
 
 
 # -- the stage model ---------------------------------------------------------

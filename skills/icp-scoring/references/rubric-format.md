@@ -154,8 +154,16 @@ disqualifies, since absence of evidence is not evidence.
 
 ## Records
 
-CSV or JSON. CSV needs a header row whose names match criterion ids. JSON is
-either an array of objects or an object with a `records` array.
+CSV or JSON. CSV needs a header row whose names match criterion ids; matching
+ignores case and treats spaces and hyphens as underscores, so a CRM export's
+`Support Tickets Monthly` matches `support_tickets_monthly`. A criterion that no
+column matches is named above the results (and listed as `columns_not_found`
+in the JSON), because every record then counts it as missing. JSON is either an
+array of objects or an object with a `records` array.
+
+`--name-field` (default `name`) chooses the column that labels each record. If
+the file has no such column, the first column labels the records and the output
+says so.
 
 Columns not referenced by any criterion are ignored and preserved in JSON output,
 so you can carry an account id or CRM link through the pipeline.

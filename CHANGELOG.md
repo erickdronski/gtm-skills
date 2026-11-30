@@ -54,6 +54,13 @@ All notable changes to this project are documented here. Format follows
   "Values that could not be read" with the reason, in the Markdown and as
   `unreadable` in the JSON, instead of being scored as false or called
   missing.
+- **Scoring matched CSV headers to criterion ids exactly.** A file with
+  `Employees` and `Churn` columns had every value ignored and every record
+  called unresearched. Headers now match ids ignoring case, with spaces and
+  hyphens read as underscores, as `pipeline` already did. A criterion that no
+  column matches is named above the results (`columns_not_found` in the
+  JSON), and a file without the `--name-field` column is labelled by its first
+  column, with a note, instead of "(unnamed)" on every row.
 - **A score below every tier got the lowest tier's label.** In a rubric with
   tiers at 0.75 and 0.55, a 32% fit was labelled "Tier 2", and `qualify` with
   a one-tier MEDDPICC rubric called a 33% floor COMMIT. Such a rubric is now

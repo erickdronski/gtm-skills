@@ -472,6 +472,73 @@ class TestScoring(unittest.TestCase):
         self.assertIn("| Percent Ltd | Size      | 90%   |", brief)
         self.assertIn("Unreadable Size — fix these before acting on the rank.", brief)
 
+    def test_headers_match_criterion_ids_regardless_of_case_and_spacing(self):
+        # A CRM export's "Size" and "Industry" headers used to match nothing,
+        # so every record was called unresearched.
+        exact = score_record(
+            self.rubric, {"size": 900, "sponsor": "yes", "industry": "retail"}
+        )
+        exported = score_record(
+            self.rubric, {"Size": 900, " SPONSOR ": "yes", "Industry": "retail"}
+        )
+        self.assertEqual(exported["fit"], exact["fit"])
+        self.assertEqual(exported["coverage"], 1.0)
+
+    def test_a_criterion_with_no_column_is_named_above_the_table(self):
+        from gtmkit.scoring import to_markdown, unmatched_criteria
+
+        records = [{"account": "Acme", "headcount": 900, "sponsor": "yes"}]
+        self.assertEqual(
+            [c.id for c in unmatched_criteria(self.rubric, records)],
+            ["size", "industry"],
+        )
+        brief = to_markdown(self.rubric, score_all(self.rubric, records), "name")
+        self.assertIn(
+            "- **No column matches criterion 'size' (Size)**, so every record "
+            "counts it as missing. The file's columns: account, headcount, sponsor.",
+            brief,
+        )
+        # Without a name column the first column labels the records.
+        self.assertIn(
+            "- No 'name' column, so records are labelled by 'account', the first "
+            "column; pass --name-field to choose another.",
+            brief,
+        )
+        self.assertIn("| Acme   |", brief)
+        self.assertNotIn("(unnamed)", brief)
+
+    def test_json_output_names_the_criteria_with_no_column(self):
+        import contextlib
+        import io
+        import json
+        import tempfile
+
+        from gtmkit import scoring
+
+        with tempfile.TemporaryDirectory() as tmp:
+            rubric_path = os.path.join(tmp, "rubric.json")
+            records_path = os.path.join(tmp, "records.csv")
+            with open(rubric_path, "w", encoding="utf-8") as handle:
+                json.dump(rubric_dict(), handle)
+            with open(records_path, "w", encoding="utf-8") as handle:
+                handle.write("name,Size,Sponsor\nAcme,900,yes\n")
+            out = io.StringIO()
+            with contextlib.redirect_stdout(out):
+                code = scoring.main(
+                    [
+                        "--rubric",
+                        rubric_path,
+                        "--records",
+                        records_path,
+                        "--format",
+                        "json",
+                    ]
+                )
+        self.assertEqual(code, 0)
+        data = json.loads(out.getvalue())
+        self.assertEqual(data["columns_not_found"], ["industry"])
+        self.assertAlmostEqual(data["results"][0]["coverage"], 5 / 6)
+
     def test_numeric_below_all_bands_scores_zero(self):
         result = score_record(
             self.rubric, {"size": 10, "sponsor": "true", "industry": "logistics"}
