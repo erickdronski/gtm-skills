@@ -396,12 +396,14 @@ def to_markdown(result: Mapping[str, Any]) -> str:
             ]
         )
     if result["som"] is not None:
+        # Without a SAM, som_share applies to TAM, and the label says so.
+        base = "SAM" if result["sam"] is not None else "TAM (no SAM given)"
         tam_rows.append(
             [
                 "SOM",
                 fmt_currency(result["som"], cur),
-                "%s of SAM — winnable in the planning horizon"
-                % fmt_pct(result["som_share"]),
+                "%s of %s — winnable in the planning horizon"
+                % (fmt_pct(result["som_share"]), base),
             ]
         )
     lines.append(table(["Layer", "Value", "Definition"], tam_rows))

@@ -60,6 +60,8 @@ All notable changes to this project are documented here. Format follows
 
 ### Fixed
 
+- A SOM computed without a SAM was labelled "% of SAM". It now says "% of
+  TAM (no SAM given)".
 - **Two documentation claims the code did not meet.** The rubric reference
   said `--format json` names the band each numeric value matched; the detail
   now carries `band` (`{"min": 500, "max": null}`, or `null` below every

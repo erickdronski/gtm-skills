@@ -270,6 +270,16 @@ class TestSizing(unittest.TestCase):
         self.assertAlmostEqual(result["sam"], 25_000.0)
         self.assertAlmostEqual(result["som"], 2_500.0)
 
+    def test_som_without_a_sam_is_labelled_as_a_share_of_tam(self):
+        from gtmkit.sizing import to_markdown
+
+        spec = sizing_spec()
+        del spec["sam_share"]
+        result = size(spec)
+        self.assertAlmostEqual(result["som"], 5_000.0)
+        self.assertIn("10% of TAM (no SAM given) — winnable", to_markdown(result))
+        self.assertIn("10% of SAM — winnable", to_markdown(size(sizing_spec())))
+
     def test_single_method_reports_that_nothing_checks_it(self):
         spec = sizing_spec()
         del spec["top_down"]
