@@ -88,8 +88,10 @@ whose unit the rubric has to state). A refused value scores as missing.
 }
 ```
 
-Truthy values: `true`, `yes`, `y`, `1`, `t` (case-insensitive). Anything else
-present is false. Anything *absent* is missing, which is different — see below.
+True values: `true`, `yes`, `y`, `1`, `t`; false values: `false`, `no`, `n`,
+`0`, `f` (case-insensitive). Anything else present is *unreadable*: it is left
+out of fit and coverage and listed under "Values that could not be read", so a
+typo is not scored as false. Anything *absent* is missing — see below.
 
 Note `false_score` need not be zero. A missing exec sponsor is a real negative
 but rarely a total one, and scoring it `1` rather than `0` keeps it from
@@ -114,7 +116,15 @@ Keys are matched case-insensitively. Unmapped values take `default`.
 
 These values all count as **missing**, not as zero:
 
-`null` · `""` · `unknown` · `n/a` · `na` · `null` · `-` · `?`
+`null` · `""` · `unknown` · `n/a` · `na` · `n.a.` · `#n/a` · `nan` · `tbd` · `-` ·
+`--` · `?` (case-insensitive). `none` is not on the list, because rubrics use it
+as an answer ("identified pain: none").
+
+A value that is present but cannot be read — a numeric field holding `3%` or
+`19,50`, a boolean holding `maybe` — is treated the same way in the arithmetic,
+but it is not reported as missing: the output lists it under "Values that could
+not be read" with the reason, and the record's note says "Unreadable". Missing
+is research to do; unreadable is a cell to fix.
 
 A missing value is excluded from both the numerator and the denominator, so fit
 is computed over known weight only and coverage drops instead. This is the

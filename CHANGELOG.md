@@ -15,6 +15,11 @@ All notable changes to this project are documented here. Format follows
 
 ### Breaking
 
+- **A boolean criterion no longer scores an unrecognized value as false.**
+  Values other than `true`/`yes`/`y`/`1`/`t` and `false`/`no`/`n`/`0`/`f` are
+  now unreadable: excluded from fit and coverage and listed. To keep a value
+  such as `absent` scoring as false, change it to `false` in the records, or
+  model the field as a categorical criterion with that value in its `map`.
 - **Rubric tiers are validated.** A rubric whose lowest tier starts above 0,
   an empty `tiers` array, a tier without a numeric `min` from 0 to 1 or
   without a `label`, two tiers with the same `min` or label, and a tier
@@ -40,6 +45,15 @@ All notable changes to this project are documented here. Format follows
   pricing and pipeline list the row, and scoring counts the value as missing.
   `pricing` also accepts the `£`, `€` and `¥` symbols and the `--currency`
   code, where it rejected `£35` as non-numeric.
+- **Scoring parse traps.** A `NaN` headcount failed every band comparison and
+  scored the top band; `#N/A` in a boolean column was scored as false and
+  counted toward coverage; `3%` was silently treated as missing. `NaN`,
+  `#N/A`, `n.a.`, `TBD` and `--` now count as missing. A boolean accepts
+  `false`, `no`, `n`, `0` and `f` as false, and a present value that cannot
+  be read (`3%`, `maybe`) is left out of fit and coverage and listed under
+  "Values that could not be read" with the reason, in the Markdown and as
+  `unreadable` in the JSON, instead of being scored as false or called
+  missing.
 - **A score below every tier got the lowest tier's label.** In a rubric with
   tiers at 0.75 and 0.55, a 32% fit was labelled "Tier 2", and `qualify` with
   a one-tier MEDDPICC rubric called a 33% floor COMMIT. Such a rubric is now

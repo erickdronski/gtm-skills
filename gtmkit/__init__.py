@@ -39,6 +39,9 @@ Modules:
     evidence grade, tornado, cash flow and the full ledger, light and dark.
 ``fmt``
     Executive-readable number and table formatting.
+``numbers``
+    The one strict reader for numbers in CSV and JSON inputs: a value with
+    more than one reading ("19,50", "12.500") is refused, never guessed.
 ``cli``
     The ``gtmkit`` command. ``gtmkit <analysis> [args...]`` runs any analysis
     above with its arguments unchanged; ``gtmkit init <kind>`` prints a starter
@@ -60,6 +63,7 @@ __all__ = [
     "finance",
     "fmt",
     "funnel",
+    "numbers",
     "pipeline",
     "pricing",
     "qualify",

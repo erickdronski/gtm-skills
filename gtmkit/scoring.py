@@ -49,7 +49,7 @@ import csv
 import json
 import math
 import sys
-from typing import Any, Dict, List, Mapping, Optional, Sequence
+from typing import Any, Dict, List, Mapping, Optional, Sequence, Tuple
 
 from .cli import emit, open_input
 from .fmt import fmt_pct, table
@@ -57,7 +57,27 @@ from .numbers import NumberError, parse_number
 
 __all__ = ["Rubric", "RubricError", "main", "score_all", "score_record"]
 
-_MISSING = (None, "", "unknown", "n/a", "na", "null", "-", "?")
+# Placeholders that mean "nobody filled this in", including what spreadsheets
+# and CRMs write for an empty cell: Excel's #N/A, pandas' NaN, a typed TBD.
+# "none" is not one of them: MEDDPICC records "identified_pain: none" as an
+# answer, and a disqualifier keys on it.
+_MISSING = (
+    None,
+    "",
+    "unknown",
+    "n/a",
+    "na",
+    "n.a.",
+    "#n/a",
+    "nan",
+    "null",
+    "tbd",
+    "-",
+    "--",
+    "?",
+)
+_TRUE = ("true", "yes", "y", "1", "t")
+_FALSE = ("false", "no", "n", "0", "f")
 
 
 class RubricError(ValueError):
@@ -148,10 +168,21 @@ class Criterion:
             )
 
     def score(self, value: Any) -> Optional[float]:
-        """Score a raw value, or ``None`` when the data is missing.
+        """Score a raw value, or ``None`` when the data is missing or unreadable.
 
         Returning ``None`` rather than zero is the whole point — see the module
         docstring.
+        """
+        return self.read(value)[0]
+
+    def read(self, value: Any) -> Tuple[Optional[float], Optional[str]]:
+        """``(score, problem)`` for a raw value.
+
+        A score of ``None`` with no problem means the value is missing. With a
+        problem, the value is present but unreadable, and the problem says
+        why. Both leave the criterion out of fit and coverage, but they are
+        different findings: one is research to do, the other a cell to fix,
+        and a "#N/A" or "3%" silently scored as false or as missing hid which.
         """
         # An explicit entry in a categorical map always wins over the
         # missing-data check. Otherwise a rubric that legitimately maps a
@@ -162,16 +193,16 @@ class Criterion:
         if self.type == "categorical" and value is not None:
             explicit = self.map.get(str(value).strip().lower())
             if explicit is not None:
-                return explicit
+                return explicit, None
 
         if _is_missing(value):
-            return None
+            return None, None
 
         if self.type == "numeric":
             try:
                 number = parse_number(value)
-            except NumberError:
-                return None
+            except NumberError as exc:
+                return None, str(exc)
             for band in self.bands:
                 low = band["min"]
                 high = band["max"]
@@ -179,15 +210,25 @@ class Criterion:
                     continue
                 if high is not None and number > high:
                     continue
-                return band["score"]
-            return 0.0
+                return band["score"], None
+            return 0.0, None
 
         if self.type == "boolean":
-            truthy = str(value).strip().lower() in ("true", "yes", "y", "1", "t")
-            return self.true_score if truthy else self.false_score
+            text = str(value).strip().lower()
+            if isinstance(value, bool):
+                text = "true" if value else "false"
+            if text in _TRUE:
+                return self.true_score, None
+            if text in _FALSE:
+                return self.false_score, None
+            return None, "%r is not one of %s (true) or %s (false)" % (
+                value,
+                "/".join(_TRUE),
+                "/".join(_FALSE),
+            )
 
         key = str(value).strip().lower()
-        return self.map.get(key, self.default)
+        return self.map.get(key, self.default), None
 
 
 def _check_score(value: Any, scale: float, criterion_id: str) -> float:
@@ -402,21 +443,31 @@ def score_record(rubric: Rubric, record: Mapping[str, Any]) -> Dict[str, Any]:
     known_weight = 0.0
     detail: List[Dict[str, Any]] = []
     missing: List[str] = []
+    unreadable: List[Dict[str, Any]] = []
 
     for criterion in rubric.criteria:
         raw_value = record.get(criterion.id)
-        points = criterion.score(raw_value)
+        points, problem = criterion.read(raw_value)
         if points is None:
-            missing.append(criterion.label)
-            detail.append(
-                {
-                    "id": criterion.id,
-                    "label": criterion.label,
-                    "weight": criterion.weight,
-                    "value": None,
-                    "score": None,
-                }
-            )
+            entry = {
+                "id": criterion.id,
+                "label": criterion.label,
+                "weight": criterion.weight,
+                "value": None,
+                "score": None,
+            }
+            if problem:
+                entry.update(value=raw_value, unreadable=problem)
+                unreadable.append(
+                    {
+                        "criterion": criterion.label,
+                        "value": raw_value,
+                        "reason": problem,
+                    }
+                )
+            else:
+                missing.append(criterion.label)
+            detail.append(entry)
             continue
         known_weight += criterion.weight
         earned += points * criterion.weight
@@ -451,21 +502,40 @@ def score_record(rubric: Rubric, record: Mapping[str, Any]) -> Dict[str, Any]:
         "disqualified": disqualifier is not None,
         "disqualifier_reason": disqualifier,
         "missing_criteria": missing,
+        "unreadable": unreadable,
         "detail": detail,
-        "confidence_note": _confidence_note(coverage, missing, rubric.min_coverage),
+        "confidence_note": _confidence_note(
+            coverage,
+            missing,
+            rubric.min_coverage,
+            [item["criterion"] for item in unreadable],
+        ),
     }
 
 
 def _confidence_note(
-    coverage: float, missing: Sequence[str], min_coverage: float = 0.6
+    coverage: float,
+    missing: Sequence[str],
+    min_coverage: float = 0.6,
+    unreadable: Sequence[str] = (),
 ) -> str:
     if coverage >= 0.999:
         return "Fully covered."
+    gaps = []
+    if missing:
+        gaps.append(("Missing", ", ".join(missing)))
+    if unreadable:
+        gaps.append(("Unreadable", ", ".join(unreadable)))
     if coverage >= min_coverage:
-        return "Missing %s — fill these before acting on the rank." % ", ".join(missing)
+        verb = {"Missing": "fill", "Unreadable": "fix"}
+        return "%s — %s these before acting on the rank." % (
+            "; ".join("%s %s" % gap for gap in gaps),
+            " or ".join(verb[kind] for kind, _ in gaps),
+        )
     return (
         "Only %s of scoring weight has data. This is not a low-fit record, it "
-        "is an unresearched one. Missing: %s" % (fmt_pct(coverage), ", ".join(missing))
+        "is an unresearched one. %s"
+        % (fmt_pct(coverage), "; ".join("%s: %s" % gap for gap in gaps))
     )
 
 
@@ -525,6 +595,30 @@ def to_markdown(
         )
     lines.append(table(["Record", "Tier", "Fit", "Coverage", "Notes"], rows))
     lines.append("")
+
+    unreadable = [
+        (entry["record"].get(name_field, "(unnamed)"), item)
+        for entry in scored
+        for item in entry.get("unreadable", ())
+    ]
+    if unreadable:
+        lines.append("## Values that could not be read")
+        lines.append("")
+        lines.append(
+            "Each of these was left out of its record's fit and coverage, as a "
+            "missing value is. Fix the cell rather than the rubric."
+        )
+        lines.append("")
+        lines.append(
+            table(
+                ["Record", "Criterion", "Value", "Why"],
+                [
+                    [name, item["criterion"], str(item["value"]), item["reason"]]
+                    for name, item in unreadable
+                ],
+            )
+        )
+        lines.append("")
 
     if unknown:
         lines.append("## Research these before ranking them")

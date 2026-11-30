@@ -419,6 +419,59 @@ class TestScoring(unittest.TestCase):
                 )
                 self.assertIn("Industry", result["missing_criteria"])
 
+    def test_spreadsheet_placeholders_count_as_missing(self):
+        # NaN used to fail every band comparison and score the top band, and
+        # "#N/A" in a boolean column was scored as false and counted as data.
+        for placeholder in ("NaN", "#N/A", "n.a.", "TBD", "--"):
+            with self.subTest(placeholder=placeholder):
+                result = score_record(
+                    self.rubric,
+                    {"size": placeholder, "sponsor": placeholder, "industry": "retail"},
+                )
+                self.assertEqual(result["missing_criteria"], ["Size", "Sponsor"])
+                self.assertEqual(result["unreadable"], [])
+                self.assertAlmostEqual(result["coverage"], 1 / 6)
+
+    def test_present_but_unreadable_values_are_listed_not_scored(self):
+        result = score_record(
+            self.rubric, {"size": "3%", "sponsor": "maybe", "industry": "retail"}
+        )
+        self.assertEqual(result["missing_criteria"], [])
+        self.assertEqual(
+            [(u["criterion"], u["value"]) for u in result["unreadable"]],
+            [("Size", "3%"), ("Sponsor", "maybe")],
+        )
+        self.assertIn("percent sign", result["unreadable"][0]["reason"])
+        self.assertIn("not one of true/yes", result["unreadable"][1]["reason"])
+        # Only industry (weight 1 of 6) was read.
+        self.assertAlmostEqual(result["coverage"], 1 / 6)
+        self.assertIn("Unreadable: Size, Sponsor", result["confidence_note"])
+        detail = {d["id"]: d for d in result["detail"]}
+        self.assertEqual(detail["size"]["value"], "3%")
+        self.assertIn("percent sign", detail["size"]["unreadable"])
+
+    def test_explicit_false_values_score_false(self):
+        for text in ("false", "No", "n", "0", "F", False, 0):
+            with self.subTest(text=text):
+                result = score_record(
+                    self.rubric, {"size": 900, "sponsor": text, "industry": "logistics"}
+                )
+                detail = {d["id"]: d["score"] for d in result["detail"]}
+                self.assertEqual(detail["sponsor"], 0.0)
+
+    def test_unreadable_values_are_listed_in_the_brief(self):
+        from gtmkit.scoring import to_markdown
+
+        rubric = Rubric(rubric_dict(min_coverage=0.5))
+        records = [
+            {"name": "Percent Ltd", "size": 900, "sponsor": "yes", "industry": "x"}
+        ]
+        records[0]["size"] = "90%"
+        brief = to_markdown(rubric, score_all(rubric, records), "name")
+        self.assertIn("## Values that could not be read", brief)
+        self.assertIn("| Percent Ltd | Size      | 90%   |", brief)
+        self.assertIn("Unreadable Size — fix these before acting on the rank.", brief)
+
     def test_numeric_below_all_bands_scores_zero(self):
         result = score_record(
             self.rubric, {"size": 10, "sponsor": "true", "industry": "logistics"}
