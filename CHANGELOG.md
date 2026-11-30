@@ -4,6 +4,28 @@ All notable changes to this project are documented here. Format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); versions follow
 [semantic versioning](https://semver.org/spec/v2.0.0.html).
 
+## [Unreleased]
+
+### Added
+
+- `finance.payback_relapse(cash_flows, rate=None)` reports an early recovery
+  that a later outlay undid. The value-case JSON carries it as
+  `summary.payback_relapse`, `summary.discounted_payback_relapse` and
+  `floor_case.payback_relapse` (`null` when there is none).
+
+### Fixed
+
+- **Payback for a phased investment.** Payback was the first time the running
+  total climbed out of a deficit, even when a later outlay pushed it back
+  below zero. A $50k pilot with $200k a year of benefit and a $750k rollout in
+  year 2 printed a discounted payback of "3 mo" beside an NPV of -$35.9k.
+  Payback is now the recovery that lasts: that case reports "never within the
+  modeled horizon", the same case with a $600k rollout reports 3 yr 4 mo
+  (was 3 mo), and the brief and the HTML report say when the case first broke
+  even and when it fell back below zero. The 0.3.0 note that an investment
+  that never recovers reports no payback now holds for these shapes too. Cash
+  flows with one recovery, including the Northwind example, are unchanged.
+
 ## [0.4.2] — 2026-11-29
 
 - An input saved as UTF-16 without a byte-order mark decodes as UTF-8 with a

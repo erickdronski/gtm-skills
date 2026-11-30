@@ -159,6 +159,39 @@ class TestPayback(unittest.TestCase):
     def test_immediate_payback(self):
         self.assertEqual(finance.payback_period([100, 50]), 0.0)
 
+    def test_payback_counts_the_recovery_that_lasts(self):
+        # A pilot, a year of benefit, then a phase-two outlay. The running
+        # total is -50, 150, -250, -50, 150: it recovers at 0.25, falls back
+        # below zero in year 2, and recovers for good 50/200 into year 4.
+        flows = [-50, 200, -400, 200, 200]
+        self.assertAlmostEqual(finance.payback_period(flows), 3.25)
+        # Discounted at 10%: -50, 131.82, -198.76, -48.50, 88.10, so the
+        # last deficit (48.50) is cleared 48.50 / 136.60 into year 4.
+        pv = [v / 1.1**i for i, v in enumerate(flows)]
+        last_deficit = -(pv[0] + pv[1] + pv[2] + pv[3])
+        self.assertAlmostEqual(
+            finance.discounted_payback_period(0.1, flows), 3 + last_deficit / pv[4]
+        )
+        self.assertAlmostEqual(finance.discounted_payback_period(0.1, flows), 3.355, 3)
+
+    def test_a_recovery_lost_and_never_regained_is_no_payback(self):
+        # The running total recovers in year 1 and ends at -50.
+        flows = [-50, 200, -400, 100, 100]
+        self.assertIsNone(finance.payback_period(flows))
+        self.assertIsNone(finance.discounted_payback_period(0.1, flows))
+
+    def test_relapse_reports_the_recovery_that_did_not_count(self):
+        relapse = finance.payback_relapse([-50, 200, -400, 200, 200])
+        self.assertAlmostEqual(relapse["recovered"], 0.25)
+        self.assertEqual(relapse["below_zero_again"], 2)
+        discounted = finance.payback_relapse([-50, 200, -400, 200, 200], 0.1)
+        self.assertAlmostEqual(discounted["recovered"], 50 / (200 / 1.1))
+        self.assertEqual(discounted["below_zero_again"], 2)
+        for flows in ([-100, 50, 80], [0, -100, 200], [100, -150, 100]):
+            with self.subTest(flows=flows):
+                self.assertIsNone(finance.payback_relapse(flows))
+                self.assertIsNone(finance.payback_relapse(flows, 0.1))
+
 
 class TestBreakEven(unittest.TestCase):
     def test_multiplier_scales_benefits_to_zero_npv(self):
@@ -239,6 +272,8 @@ class TestSummarize(unittest.TestCase):
             "roi",
             "payback_periods",
             "discounted_payback_periods",
+            "payback_relapse",
+            "discounted_payback_relapse",
             "break_even_benefit_multiplier",
             "total_investment",
             "total_benefit",

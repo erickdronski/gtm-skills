@@ -27,7 +27,7 @@ Conventions used throughout:
 from __future__ import annotations
 
 import math
-from typing import List, Optional, Sequence
+from typing import Dict, List, Optional, Sequence
 
 __all__ = [
     "InvalidCashFlows",
@@ -39,6 +39,7 @@ __all__ = [
     "irr",
     "npv",
     "payback_period",
+    "payback_relapse",
     "periodic_rate",
     "present_value",
     "roi",
@@ -196,23 +197,48 @@ def cumulative(cash_flows: Sequence[float]) -> List[float]:
     return out
 
 
-def _first_crossing(running: Sequence[float]) -> Optional[float]:
-    """First recovery from a cumulative deficit, measured from period zero."""
+def _sustained_crossing(running: Sequence[float]) -> Optional[float]:
+    """When a cumulative balance leaves its last deficit, measured from period 0.
+
+    Payback is the recovery that lasts. A phased investment can recover once
+    and then fall back below zero when a later outlay lands; counting that
+    first recovery put "3 mo" next to a negative NPV. So the crossing that
+    counts is the one out of the last deficit, and a balance that ends below
+    zero has no payback at all.
+    """
+    if running[-1] < 0:
+        return None
+    deficits = [i for i, value in enumerate(running) if value < 0]
+    if not deficits:
+        # Never below zero: no capital needed recovering.
+        return 0.0
+    last = deficits[-1]
+    previous, current = running[last], running[last + 1]
+    return last + (-previous / (current - previous))
+
+
+def _relapse(running: Sequence[float]) -> Optional[Dict[str, float]]:
+    """The first recovery from a deficit, when a later period loses it again."""
+    recovered: Optional[float] = None
     for i in range(1, len(running)):
         previous, current = running[i - 1], running[i]
-        if previous < 0 <= current:
-            return (i - 1) + (-previous / (current - previous))
-    # Without an upward crossing, a final deficit was never recovered.
-    # Otherwise the balance was never negative and no capital needed recovery.
-    return None if running[-1] < 0 else 0.0
+        if recovered is None:
+            if previous < 0 <= current:
+                recovered = (i - 1) + (-previous / (current - previous))
+        elif current < 0:
+            return {"recovered": recovered, "below_zero_again": i}
+    return None
 
 
 def payback_period(cash_flows: Sequence[float]) -> Optional[float]:
     """Undiscounted payback in periods, or ``None`` if it never pays back.
 
-    The fractional part is linearly interpolated within the crossing period.
+    Measured to the recovery that lasts: if the running total recovers and a
+    later outlay pushes it below zero again, payback is the later recovery
+    (see :func:`payback_relapse` for the earlier one). The fractional part is
+    linearly interpolated within the crossing period.
     """
-    return _first_crossing(cumulative(cash_flows))
+    return _sustained_crossing(cumulative(cash_flows))
 
 
 def discounted_payback_period(
@@ -222,10 +248,28 @@ def discounted_payback_period(
 
     This is the honest version of payback. Undiscounted payback flatters long
     projects by pretending a dollar in year three is worth a dollar today.
+    Like :func:`payback_period`, it counts the recovery that lasts.
     """
-    flows = _validate(cash_flows)
-    discounted = [present_value(v, rate, i) for i, v in enumerate(flows)]
-    return _first_crossing(cumulative(discounted))
+    return _sustained_crossing(cumulative(_discounted(rate, cash_flows)))
+
+
+def payback_relapse(
+    cash_flows: Sequence[float], rate: Optional[float] = None
+) -> Optional[Dict[str, float]]:
+    """An early recovery that a later outlay undid, or ``None`` if there was none.
+
+    Returns ``{"recovered": periods, "below_zero_again": period}``: when the
+    running total (discounted at ``rate`` if one is given) first climbed out of
+    a deficit, and the first period in which it was below zero again. A phased
+    rollout often looks like this, and a reader comparing the payback with the
+    cash flow table needs to know why the first break-even does not count.
+    """
+    flows = _validate(cash_flows) if rate is None else _discounted(rate, cash_flows)
+    return _relapse(cumulative(flows))
+
+
+def _discounted(rate: float, cash_flows: Sequence[float]) -> List[float]:
+    return [present_value(v, rate, i) for i, v in enumerate(_validate(cash_flows))]
 
 
 def roi(cash_flows: Sequence[float]) -> Optional[float]:
@@ -378,6 +422,8 @@ def summarize(
         ),
         "payback_periods": payback_period(flows),
         "discounted_payback_periods": discounted_payback_period(rate, flows),
+        "payback_relapse": payback_relapse(flows),
+        "discounted_payback_relapse": payback_relapse(flows, rate),
         "break_even_benefit_multiplier": break_even,
         "sign_changes": sign_changes(flows),
         "irr_is_ambiguous": sign_changes(flows) > 1,

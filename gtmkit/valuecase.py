@@ -385,6 +385,7 @@ class ValueCase:
             "payback_periods": finance.discounted_payback_period(
                 self.discount_rate, flows
             ),
+            "payback_relapse": finance.payback_relapse(flows, self.discount_rate),
             "delta_vs_base": finance.npv(self.discount_rate, flows) - base,
             "still_positive": finance.npv(self.discount_rate, flows) > 0,
         }
@@ -495,6 +496,18 @@ class ValueCase:
             ("Margin of safety", _margin_of_safety(summary)),
         ]
 
+    def payback_note(self) -> Optional[str]:
+        """Why the headline payback is not the first break-even, when it is not.
+
+        Printed under the headline by both renderers, so a reader who sees the
+        cumulative column turn positive early is told why that does not count.
+        """
+        summary = self.summary()
+        return payback_note(
+            summary["discounted_payback_periods"],
+            summary["discounted_payback_relapse"],
+        )
+
     def to_html(self) -> str:
         """A self-contained HTML report; see :mod:`gtmkit.report`."""
         from .report import render_value_case  # report imports this module
@@ -543,6 +556,10 @@ class ValueCase:
         headline_rows = [list(row) for row in self.headline()]
         lines.append(table(["Metric", "Value"], headline_rows))
         lines.append("")
+        note = self.payback_note()
+        if note:
+            lines.append(note)
+            lines.append("")
 
         # Evidence grade sits above the driver detail on purpose. Naming the
         # weakness before the reader finds it is what earns the benefit of the
@@ -692,7 +709,7 @@ class ValueCase:
         )
         lines.append(
             "- Discounted payback at the floor: %s"
-            % fmt_periods(floor["payback_periods"])
+            % payback_text(floor["payback_periods"], floor["payback_relapse"])
         )
         lines.append(
             "- %s"
@@ -754,6 +771,40 @@ class ValueCase:
             "%s_" % PROVENANCE
         )
         return "\n".join(lines)
+
+
+def payback_text(
+    periods: Optional[float], relapse: Optional[Mapping[str, float]]
+) -> str:
+    """A payback figure, with the earlier break-even it does not count."""
+    text = fmt_periods(periods)
+    if relapse:
+        text += " (first broke even at %s, below zero again in year %d)" % (
+            fmt_periods(relapse["recovered"]),
+            relapse["below_zero_again"],
+        )
+    return text
+
+
+def payback_note(
+    periods: Optional[float], relapse: Optional[Mapping[str, float]]
+) -> Optional[str]:
+    """The sentence that explains a lost recovery, or ``None`` without one."""
+    if not relapse:
+        return None
+    lost = "the case first broke even at %s, fell below zero again in year %d" % (
+        fmt_periods(relapse["recovered"]),
+        relapse["below_zero_again"],
+    )
+    if periods is None:
+        return "%s%s, and does not recover within the modeled horizon." % (
+            lost[0].upper(),
+            lost[1:],
+        )
+    return (
+        "Discounted payback counts the recovery that lasts: %s, and recovered "
+        "for good at %s." % (lost, fmt_periods(periods))
+    )
 
 
 def _rows_left_out(total: int, what: str) -> List[str]:

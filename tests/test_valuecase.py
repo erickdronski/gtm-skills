@@ -137,6 +137,65 @@ class TestCashFlows(unittest.TestCase):
         self.assertIsNone(case.floor_case()["payback_periods"])
         self.assertNotIn("immediate", case.to_markdown())
 
+    def phased_rollout(self, rollout):
+        # A $50k pilot today, $200k a year of benefit, and a phase-two rollout
+        # in year 2: a recovery in year 1 that the rollout undoes.
+        spec = minimal_spec(horizon_years=4, discount_rate_annual=0.1)
+        driver = spec["drivers"][0]
+        driver["formula"] = "gain"
+        driver["inputs"] = {
+            "gain": {
+                "value": 200000,
+                "confidence": "fact",
+                "source": "Signed contract schedule for the pilot",
+            }
+        }
+        driver.update(ramp=[1], realization=1)
+        spec["costs"] = [
+            {"id": "pilot", "schedule": [50000, 0, 0, 0, 0]},
+            {"id": "rollout", "schedule": [0, 0, rollout, 0, 0]},
+        ]
+        return validate_spec(spec)
+
+    def test_payback_never_shows_beside_a_final_deficit(self):
+        case = self.phased_rollout(750000)
+        summary = case.summary()
+        self.assertAlmostEqual(summary["npv"], -35861.6, 1)
+        self.assertIsNone(summary["discounted_payback_periods"])
+        brief = case.to_markdown()
+        self.assertIn(
+            "| Discounted payback    | never within the modeled horizon ", brief
+        )
+        self.assertIn(
+            "The case first broke even at 3 mo, fell below zero again in year 2, "
+            "and does not recover within the modeled horizon.",
+            brief,
+        )
+        self.assertIn("Payback:</b> The case first broke even at 3 mo", case.to_html())
+
+    def test_phased_payback_is_the_final_recovery(self):
+        case = self.phased_rollout(600000)
+        summary = case.summary()
+        self.assertAlmostEqual(summary["discounted_payback_periods"], 3.355, 3)
+        self.assertAlmostEqual(summary["payback_periods"], 3.25)
+        brief = case.to_markdown()
+        self.assertIn("| Discounted payback    | 3 yr 4 mo ", brief)
+        self.assertIn(
+            "Discounted payback counts the recovery that lasts: the case first "
+            "broke even at 3 mo, fell below zero again in year 2, and recovered "
+            "for good at 3 yr 4 mo.",
+            brief,
+        )
+        # No input has a range, so the floor is the base case, relapse and all.
+        self.assertEqual(
+            case.floor_case()["payback_relapse"], summary["discounted_payback_relapse"]
+        )
+        self.assertIn(
+            "- Discounted payback at the floor: 3 yr 4 mo (first broke even at "
+            "3 mo, below zero again in year 2)",
+            brief,
+        )
+
     def test_ramp_shorter_than_horizon_holds_last_value(self):
         spec = minimal_spec()
         spec["drivers"][0]["ramp"] = [0.5]

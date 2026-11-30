@@ -34,13 +34,14 @@ from html import escape
 from typing import Any, Dict, Iterable, List, Mapping, Optional, Sequence, Tuple
 
 from . import __version__, finance
-from .fmt import currency_symbol, fmt_currency, fmt_multiple, fmt_pct, fmt_periods
+from .fmt import currency_symbol, fmt_currency, fmt_multiple, fmt_pct
 from .valuecase import (
     FLOOR_FAILS,
     FLOOR_HOLDS,
     FLOOR_NOTE,
     NO_RANGE_NOTE,
     PROVENANCE,
+    payback_text,
 )
 
 __all__ = [
@@ -479,6 +480,9 @@ def _headline(case: Any) -> str:
     out.append(
         '<p class="safety"><b>Margin of safety:</b> %s%s</p>\n' % (_e(safety), end)
     )
+    note = case.payback_note()
+    if note:
+        out.append('<p class="safety"><b>Payback:</b> %s</p>\n' % _e(note))
     return "".join(out)
 
 
@@ -1204,7 +1208,7 @@ def _floor(data: Mapping[str, Any], money: _Money) -> str:
             _e(FLOOR_NOTE),
             _e(money(floor["npv"])),
             _e(money(floor["delta_vs_base"])),
-            _e(fmt_periods(floor["payback_periods"])),
+            _e(payback_text(floor["payback_periods"], floor.get("payback_relapse"))),
             verdict,
         )
     )
