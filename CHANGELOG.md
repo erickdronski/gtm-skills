@@ -15,6 +15,11 @@ All notable changes to this project are documented here. Format follows
 
 ### Breaking
 
+- **Funnel plans use whole deals.** JSON `deals_needed` is now
+  `ceil(target / ACV)` (it was the fraction, 88.9 for $4M at $45k; now 89),
+  and every `required_volume`, `spend` and `cac` follows from it, so each is
+  up to one deal's worth higher. The fraction is in `deals_needed_exact`; to
+  reproduce an old figure, multiply it by `deals_needed_exact / deals_needed`.
 - **Sizing specs with unrecognized keys are refused** (exit 2). The spec may
   hold `name`, `currency`, `bottom_up`, `top_down`, `sam_share` and
   `som_share`; `bottom_up` may hold `units`, `attach_rate` and
@@ -42,6 +47,14 @@ All notable changes to this project are documented here. Format follows
 
 ### Fixed
 
+- **The funnel table could not be multiplied out with `--win-rate`.** The
+  last stage's volume times its rate was not the deals needed, because the
+  win rate was applied out of sight. The table now has an `at close` row
+  converting at the win rate, and the JSON carries `at_close_volume`.
+- **The funnel rounded deals down, or to zero.** A $100 target at a $45k ACV
+  said "0 deals must close", and $210k at $9k said 23, which lands $207k.
+  The plan now needs whole deals, rounded up (1 and 24), says how many the
+  ACV implies exactly ("23.3 at this ACV"), and shows every volume rounded up.
 - **GBP and EUR analyses printed dollar signs.** `sizing`'s "How it was
   built" column (`x $4.7k annual price`, `$610M published market`) and the
   funnel's CAC sentence ignored the currency. Both use it now, and a test runs

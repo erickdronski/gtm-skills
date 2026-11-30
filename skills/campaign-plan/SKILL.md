@@ -77,8 +77,11 @@ PYTHONPATH="${CLAUDE_PLUGIN_ROOT}" python3 -m gtmkit.funnel \
 ```
 
 Each `--stage` is `name:rate`, where the rate is the probability of moving to
-the *next* stage. The final stage converts to closed-won, or to
-`--win-rate` if you model the close separately.
+the *next* stage. The final stage converts to closed-won. If you model the
+close separately, `--win-rate` is applied after the final stage, not instead
+of it: the final stage's rate is how many reach the close, and the table shows
+that step as an `at close` row converting at the win rate. Deals are whole, so
+the plan rounds the deal count and every volume up.
 
 For a planning gate, supply a real audience ceiling. The command exits 0 when
 the required volume fits, 1 when the ceiling is exceeded (including a zero

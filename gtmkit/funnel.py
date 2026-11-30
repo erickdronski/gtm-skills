@@ -15,7 +15,11 @@ funnel required is larger than the addressable audience.
 
 Stage conversion rates are given as ``name:rate`` where ``rate`` is the
 probability of moving from that stage to the next one. The final stage converts
-to closed-won.
+to closed-won, through ``--win-rate`` when the close is modeled separately.
+
+Deals are whole: the plan needs ``ceil(target / ACV)`` of them, and every
+volume is shown rounded up, because 23.3 deals cannot close and 106.7 demos
+rounded to 107 is the number that suffices.
 """
 
 from __future__ import annotations
@@ -26,7 +30,7 @@ import math
 import sys
 from typing import Any, Dict, List, Optional, Sequence, Tuple
 
-from .fmt import fmt_count, fmt_currency, fmt_pct, table
+from .fmt import fmt_count, fmt_currency, fmt_multiple, fmt_pct, table
 
 __all__ = ["FunnelError", "Stage", "main", "plan"]
 
@@ -41,6 +45,14 @@ class Stage:
     def __init__(self, name: str, rate: float) -> None:
         self.name = name
         self.rate = rate
+
+
+def _trim(value: float) -> str:
+    """One decimal place at most (23.3, not 23.333333), more below one deal."""
+    if value < 1:
+        return fmt_multiple(value)
+    text = "{:,.1f}".format(value)
+    return text[:-2] if text.endswith(".0") else text
 
 
 def parse_stage(text: str) -> Stage:
@@ -104,14 +116,19 @@ def plan(
     if not (0 < win_rate <= 1):
         raise FunnelError("win_rate must be above 0 and at most 1")
 
-    deals_needed = target_revenue / acv
-    if not 0 < deals_needed < math.inf:
+    exact_deals = target_revenue / acv
+    if not 0 < exact_deals < math.inf:
         raise FunnelError("target_revenue / acv is outside the supported numeric range")
+    # A fraction of a deal cannot close, and rounding down misses the target
+    # (23 deals at $9k is $207k of a $210k target). The rounding to nine
+    # places keeps float noise such as 3.0000000000000004 from adding a deal.
+    deals_needed = float(math.ceil(round(exact_deals, 9)))
 
     # Walk backwards. Each stage's required volume is the next stage's volume
     # divided by this stage's conversion rate.
     required: List[Tuple[str, float]] = []
-    downstream = deals_needed / win_rate
+    at_close = deals_needed / win_rate
+    downstream = at_close
     for stage in reversed(stages):
         _validate_rate(stage.name, stage.rate)
         volume = downstream / stage.rate
@@ -178,7 +195,11 @@ def plan(
         "target_revenue": target_revenue,
         "acv": acv,
         "deals_needed": deals_needed,
+        "deals_needed_exact": exact_deals,
         "win_rate": win_rate,
+        # What the last stage has to deliver for the win rate to turn into
+        # the deals needed; the table shows it as its own row.
+        "at_close_volume": at_close,
         "end_to_end_conversion": cumulative_rate,
         "stages": [
             {
@@ -222,19 +243,30 @@ def plan(
     }
 
 
+def _whole(volume: float) -> str:
+    """A required volume, rounded up: the smallest count that suffices."""
+    return fmt_count(math.ceil(round(volume, 6)))
+
+
 def to_markdown(result: Dict[str, Any], currency: Optional[str] = None) -> str:
     """The plan as Markdown, in ``currency`` or else the plan's own currency."""
     currency = currency or result.get("currency") or "USD"
     lines: List[str] = []
     lines.append("# Funnel plan")
     lines.append("")
+    deals = result["deals_needed"]
+    exact = result.get("deals_needed_exact", deals)
     lines.append(
-        "To land %s at an ACV of %s, %s deals must close. Working backwards "
+        "To land %s at an ACV of %s, %s deal%s must close%s. Working backwards "
         "from there:"
         % (
             fmt_currency(result["target_revenue"], currency),
             fmt_currency(result["acv"], currency),
-            fmt_count(result["deals_needed"]),
+            fmt_count(deals),
+            "" if deals == 1 else "s",
+            ""
+            if exact == deals
+            else " (%s at this ACV, rounded up to whole deals)" % _trim(exact),
         )
     )
     lines.append("")
@@ -244,11 +276,22 @@ def to_markdown(result: Dict[str, Any], currency: Optional[str] = None) -> str:
         rows.append(
             [
                 stage["name"],
-                fmt_count(stage["required_volume"]),
+                _whole(stage["required_volume"]),
                 fmt_pct(stage["rate_to_next"]),
             ]
         )
-    rows.append(["closed-won", fmt_count(result["deals_needed"]), "—"])
+    win_rate = result.get("win_rate", 1.0)
+    if win_rate < 1:
+        # Without this row the table could not be multiplied out: the last
+        # stage's volume times its rate is not the deals needed.
+        rows.append(
+            [
+                "at close",
+                _whole(result["at_close_volume"]),
+                "%s win rate" % fmt_pct(win_rate),
+            ]
+        )
+    rows.append(["closed-won", fmt_count(deals), "—"])
     lines.append(table(["Stage", "Required volume", "Converts at"], rows))
     lines.append("")
 
@@ -271,7 +314,7 @@ def to_markdown(result: Dict[str, Any], currency: Optional[str] = None) -> str:
             "- Required spend: **%s** (%s at %s each)"
             % (
                 fmt_currency(result["spend"], currency),
-                fmt_count(result["cost_stage_volume"]),
+                _whole(result["cost_stage_volume"]),
                 fmt_currency(result["cost_per_unit"], currency, precise=True),
             )
         )
@@ -327,7 +370,16 @@ def main(argv: Optional[Sequence[str]] = None, prog: Optional[str] = None) -> in
         metavar="NAME:RATE",
         help="stage and its conversion rate to the next stage, repeatable",
     )
-    parser.add_argument("--win-rate", type=float, default=1.0)
+    parser.add_argument(
+        "--win-rate",
+        type=float,
+        default=1.0,
+        help=(
+            "share of deals reaching the close that are won, applied after the "
+            "last stage and shown as its own row (decimal, 0.45 = 45%%; "
+            "default 1: the last stage converts straight to closed-won)"
+        ),
+    )
     parser.add_argument(
         "--cost-per-unit",
         type=float,

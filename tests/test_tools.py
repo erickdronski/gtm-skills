@@ -25,6 +25,35 @@ class TestFunnel(unittest.TestCase):
         result = plan(1_000_000, 50_000, self.stages())
         self.assertAlmostEqual(result["deals_needed"], 20.0)
 
+    def test_deals_are_whole_and_rounded_up(self):
+        # 100 / 45,000 printed "0 deals must close"; 210,000 / 9,000 printed
+        # 23, which lands $207k of a $210k target.
+        tiny = plan(100, 45_000, [parse_stage("a:0.5")])
+        self.assertEqual(tiny["deals_needed"], 1)
+        self.assertAlmostEqual(tiny["deals_needed_exact"], 100 / 45_000)
+        self.assertIn("1 deal must close (0.0022 at this ACV", to_markdown(tiny))
+        short = plan(210_000, 9_000, [parse_stage("opp:0.25")])
+        self.assertEqual(short["deals_needed"], 24)
+        self.assertIn("24 deals must close (23.3 at this ACV", to_markdown(short))
+        # Float noise does not add a deal: 0.3 / 0.1 is 2.9999999999999996.
+        self.assertEqual(plan(0.3, 0.1, [parse_stage("a:0.5")])["deals_needed"], 3)
+
+    def test_the_table_multiplies_out_including_the_win_step(self):
+        stages = [parse_stage(s) for s in ("contact:0.03", "trial:0.4", "demo:0.5")]
+        result = plan(215_500, 9_000, stages, win_rate=0.45)
+        volumes = [s["required_volume"] for s in result["stages"]]
+        rates = [s["rate_to_next"] for s in result["stages"]]
+        chain = [*volumes, result["at_close_volume"]]
+        for i, rate in enumerate(rates):
+            self.assertAlmostEqual(chain[i] * rate, chain[i + 1])
+        self.assertAlmostEqual(result["at_close_volume"] * 0.45, result["deals_needed"])
+        brief = to_markdown(result)
+        # 24 / 0.45 = 53.3 at close and 106.7 demos, shown rounded up.
+        self.assertIn("| demo       | 107             | 50%          |", brief)
+        self.assertIn("| at close   | 54              | 45% win rate |", brief)
+        self.assertIn("| closed-won | 24              | —            |", brief)
+        self.assertNotIn("at close", to_markdown(plan(215_500, 9_000, stages)))
+
     def test_volumes_chain_backwards_correctly(self):
         result = plan(1_000_000, 50_000, self.stages())
         stages = {s["name"]: s["required_volume"] for s in result["stages"]}
