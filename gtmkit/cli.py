@@ -328,8 +328,11 @@ def main_input(
     ``gtmkit sizing market.json``, ``gtmkit pricing survey.csv`` and
     ``gtmkit scoring accounts.csv --rubric r.json`` take the input as an
     argument, as valuecase, qualify and pipeline always have; ``--spec``,
-    ``--responses`` and ``--records`` still work. argparse cannot say "this
-    argument or that option", so this does, as a usage error with exit 2.
+    ``--responses`` and ``--records`` still work. Either is accepted; both,
+    or neither, is a usage error with exit 2 that names the input and both
+    ways to give it. (A required mutually exclusive group would also refuse
+    both, but its messages name only argparse's dests: "argument --spec: not
+    allowed with argument spec".)
     """
     if argument is not None and option is not None:
         parser.error(
