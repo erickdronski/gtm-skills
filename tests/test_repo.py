@@ -479,6 +479,16 @@ class TestSecurityPolicy(unittest.TestCase):
         self.assertIn("**Formula evaluation.**", self.policy)
         self.assertIn("`tests/test_expr.py`", self.policy)
 
+    def test_the_formula_limits_are_stated_exactly(self):
+        from gtmkit import expr
+
+        policy = " ".join(self.policy.split())
+        self.assertIn(
+            "at most {:,} characters long".format(expr.MAX_FORMULA_CHARS), policy
+        )
+        self.assertIn("nested at most %d levels deep" % expr.MAX_DEPTH, policy)
+        self.assertIn("Exponents are capped at 64", policy)
+
     def test_the_formula_whitelist_is_stated_exactly(self):
         """The policy said six functions while the whitelist had seven; it
         must name the whole attack surface it describes."""

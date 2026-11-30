@@ -14,9 +14,13 @@ expressions evaluated at runtime. They are therefore parsed to an AST and
 walked against a whitelist (`gtmkit/expr.py`). `eval` is never used. Attribute
 access, subscripting, imports, lambdas, string literals, and any function
 outside a fixed list of seven math functions (`abs`, `ceil`, `floor`, `max`,
-`min`, `round`, `sqrt`) are hard errors, and exponents are capped to prevent
-CPU exhaustion. `tests/test_expr.py` contains a test for each
-of these; every one corresponds to something `eval` would have executed.
+`min`, `round`, `sqrt`) are hard errors. Exponents are capped at 64, and a
+formula may be at most 2,000 characters long and nested at most 100 levels
+deep, so a spec cannot exhaust the CPU or the interpreter's recursion.
+`tests/test_expr.py` contains a test for each of these; every one corresponds
+to something `eval` would have executed. `tests/test_hostile.py` covers the
+size limits and the arithmetic failures (a square root of a negative, an
+overflow) that are reported as spec errors rather than tracebacks.
 
 **The HTML report.** `gtmkit valuecase --format html` writes a file meant to be
 forwarded to readers who never see the spec, and it is built from the spec's
