@@ -72,7 +72,7 @@ A driver is one benefit stream.
 | `label` | no | Human-readable; defaults to `id`. |
 | `formula` | yes | See [Formulas](#formulas). |
 | `inputs` | yes | Non-empty object; every name the formula references. |
-| `ramp` | no | Array of non-negative numbers. Defaults to all `1.0`. |
+| `ramp` | no | One number from 0 to 1 per year, at most `horizon_years` of them; a shorter ramp holds its last value. Defaults to all `1.0`. |
 | `realization` | no | Above 0, at most 1. Defaults to `1.0`. |
 | `note` | no | Passed through; use it to explain a modeling choice. |
 
@@ -195,8 +195,10 @@ These are different things and conflating them hides which one you are actually
 arguing about.
 
 **`ramp`** is *when* value arrives — the adoption curve. One entry per year. If
-shorter than the horizon, the last value repeats. `[0.4, 0.9, 1.0]` says you
-capture 40% of run-rate value in year one.
+shorter than the horizon, the last value repeats; longer is an error. `[0.4,
+0.9, 1.0]` says you capture 40% of run-rate value in year one. Each entry is a
+share of the run rate, from 0 to 1: growth beyond it is a claim about the
+inputs, so it belongs in the formula or the inputs, where it has a source.
 
 **`realization`** is the haircut between value you can model and value the
 business actually captures. A flat multiplier across all years.

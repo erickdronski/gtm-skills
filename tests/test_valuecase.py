@@ -196,6 +196,22 @@ class TestCashFlows(unittest.TestCase):
             brief,
         )
 
+    def test_ramp_is_a_share_of_run_rate_per_modeled_year(self):
+        # [5, 5, 5] turned a $10k run rate into $40k a year without a word,
+        # and entries past the horizon were silently ignored.
+        for ramp, needle in (
+            ([0.5, 5, 1.0], "ramp is 5 in year 2"),
+            ([0.5, 1.0, 1.0, 1.0], "has 4 ramp entries for a 3-year horizon"),
+        ):
+            spec = minimal_spec()
+            spec["drivers"][0]["ramp"] = ramp
+            with self.subTest(ramp=ramp), self.assertRaises(SpecError) as ctx:
+                validate_spec(spec)
+            self.assertIn(needle, str(ctx.exception))
+        spec = minimal_spec()
+        spec["drivers"][0]["ramp"] = [0, 0.5, 1]
+        self.assertAlmostEqual(validate_spec(spec).benefit_flows()[3], 8000.0)
+
     def test_ramp_shorter_than_horizon_holds_last_value(self):
         spec = minimal_spec()
         spec["drivers"][0]["ramp"] = [0.5]

@@ -24,6 +24,10 @@ All notable changes to this project are documented here. Format follows
 
 ### Breaking
 
+- **Value-case ramps are validated.** A ramp entry above 1, or more entries
+  than `horizon_years`, is now a spec error (exit 2). To migrate, move growth
+  beyond the run rate into the driver's formula or inputs (with a source),
+  and drop ramp entries past the horizon.
 - **Funnel plans use whole deals.** JSON `deals_needed` is now
   `ceil(target / ACV)` (it was the fraction, 88.9 for $4M at $45k; now 89),
   and every `required_volume`, `spend` and `cac` follows from it, so each is
@@ -56,6 +60,10 @@ All notable changes to this project are documented here. Format follows
 
 ### Fixed
 
+- **Ramp values above 1 and ramps longer than the horizon were accepted.** A
+  ramp of `[5, 5, 5, 5]` turned a $200k driver into $1M a year with no
+  warning, and entries past the horizon were dropped silently. Each ramp
+  entry must now be from 0 to 1, with at most one per modeled year.
 - **JSON saved with a UTF-8 byte-order mark was refused everywhere.**
   Notepad's "UTF-8 with BOM" and PowerShell 5's `Out-File -Encoding utf8`
   write one, and every analysis said `Unexpected UTF-8 BOM`. Every input is

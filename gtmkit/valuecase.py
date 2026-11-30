@@ -1022,13 +1022,29 @@ def _build_driver(
         ramp = [1.0] * horizon
     if not isinstance(ramp, list) or not ramp:
         raise SpecError("driver %r has an invalid 'ramp'" % driver_id)
-    for value in ramp:
+    if len(ramp) > horizon:
+        # The extra entries were silently ignored, so a ramp written for a
+        # longer case read as if it had been applied.
+        raise SpecError(
+            "driver %r has %d ramp entries for a %d-year horizon. Give one per "
+            "year; a shorter ramp holds its last value."
+            % (driver_id, len(ramp), horizon)
+        )
+    for year, value in enumerate(ramp, start=1):
         if isinstance(value, bool) or not isinstance(value, (int, float)):
             raise SpecError("driver %r ramp contains a non-number" % driver_id)
         if not is_finite(value):
             raise SpecError("driver %r ramp contains a non-finite value" % driver_id)
         if value < 0:
             raise SpecError("driver %r ramp contains a negative value" % driver_id)
+        if value > 1:
+            # A ramp of 5 multiplied a $200k driver into $1M a year without
+            # a word. Growth is a claim about the inputs, so it belongs there.
+            raise SpecError(
+                "driver %r ramp is %r in year %d. Ramp is the share of run-rate "
+                "value captured each year, from 0 to 1; growth beyond the run "
+                "rate belongs in the formula or its inputs." % (driver_id, value, year)
+            )
     ramp = [float(v) for v in ramp]
 
     realization = raw.get("realization", 1.0)
