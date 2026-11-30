@@ -520,6 +520,11 @@ def _s(count: int) -> str:
     return "" if count == 1 else "s"
 
 
+def _agree(count: int, one: str, many: str) -> str:
+    """The verb or phrase that agrees with ``count``: "1 deal holds", "2 deals hold"."""
+    return one if count == 1 else many
+
+
 def analyze(
     records: Sequence[Mapping[str, Any]],
     model: Optional[StageModel] = None,
@@ -859,31 +864,55 @@ def _notes(result: Mapping[str, Any], model: StageModel, columns: set) -> List[s
     later = result["later"]
     if later["deals"]:
         notes.append(
-            "%d deal%s worth %s close after the period end and are left out of "
+            "%d deal%s worth %s %s after the period end and %s left out of "
             "coverage and the forecast."
-            % (later["deals"], _s(later["deals"]), fmt_currency(later["amount"], cur))
+            % (
+                later["deals"],
+                _s(later["deals"]),
+                fmt_currency(later["amount"], cur),
+                _agree(later["deals"], "closes", "close"),
+                _agree(later["deals"], "is", "are"),
+            )
         )
     omitted = result["omitted"]
     if omitted["deals"]:
         notes.append(
-            "%d deal%s worth %s are marked omitted by their owners and left out."
+            "%d deal%s worth %s %s and left out."
             % (
                 omitted["deals"],
                 _s(omitted["deals"]),
                 fmt_currency(omitted["amount"], cur),
+                _agree(
+                    omitted["deals"],
+                    "is marked omitted by its owner",
+                    "are marked omitted by their owners",
+                ),
             )
         )
     if result["excluded_rows"]:
         notes.append(
-            "%d row%s could not be used and are listed at the end. Every total "
-            "above leaves them out."
-            % (len(result["excluded_rows"]), _s(len(result["excluded_rows"])))
+            "%d row%s could not be used and %s listed at the end. Every total "
+            "above leaves %s out."
+            % (
+                len(result["excluded_rows"]),
+                _s(len(result["excluded_rows"])),
+                _agree(len(result["excluded_rows"]), "is", "are"),
+                _agree(len(result["excluded_rows"]), "it", "them"),
+            )
         )
     if result["ignored_values"]:
         notes.append(
-            "%d value%s could not be read and were ignored (listed at the end); "
-            "those deals stay in the totals but skip that check."
-            % (len(result["ignored_values"]), _s(len(result["ignored_values"])))
+            "%d value%s could not be read and %s ignored (listed at the end); %s "
+            "in the totals but %s that check."
+            % (
+                len(result["ignored_values"]),
+                _s(len(result["ignored_values"])),
+                _agree(len(result["ignored_values"]), "was", "were"),
+                _agree(
+                    len(result["ignored_values"]), "its deal stays", "those deals stay"
+                ),
+                _agree(len(result["ignored_values"]), "skips", "skip"),
+            )
         )
     return notes
 
@@ -1105,11 +1134,12 @@ def to_markdown(result: Mapping[str, Any]) -> str:
         lines.append("")
         without = concentration["without_largest"]
         sentence = (
-            "%d deal%s hold half the pipeline. If %s slips out of the period, "
+            "%d deal%s %s half the pipeline. If %s slips out of the period, "
             "the weighted forecast falls to %s"
             % (
                 concentration["deals_to_half"],
                 _s(concentration["deals_to_half"]),
+                _agree(concentration["deals_to_half"], "holds", "hold"),
                 concentration["largest"]["name"],
                 fmt_currency(without["weighted"], cur),
             )

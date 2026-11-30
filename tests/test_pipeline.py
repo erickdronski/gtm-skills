@@ -435,6 +435,31 @@ class TestRowHandling(unittest.TestCase):
                 run(**kwargs)
 
 
+class TestOneOfEach(unittest.TestCase):
+    """Every count sentence agreed with "deals" even for one: "1 deal worth
+    £22.5k close after the period end and are left out"."""
+
+    def test_sentences_about_one_deal_are_singular(self):
+        records = rows()
+        records[0]["last_activity"] = "last week"  # one ignored value
+        records[1]["forecast_category"] = "omitted"  # one omitted deal
+        del records[2]  # B and the later deal D remain beside A
+        records.append({"opportunity": "X", "amount": "1", "stage": "nope"})
+        brief = to_markdown(run(records))
+        for sentence in (
+            "1 deal worth $80k closes after the period end and is left out of "
+            "coverage and the forecast.",
+            "1 deal worth $50k is marked omitted by its owner and left out.",
+            "1 row could not be used and is listed at the end. Every total above "
+            "leaves it out.",
+            "1 value could not be read and was ignored (listed at the end); its "
+            "deal stays in the totals but skips that check.",
+            "1 deal holds half the pipeline.",
+        ):
+            with self.subTest(sentence=sentence[:30]):
+                self.assertIn(sentence, brief)
+
+
 class TestStageModel(unittest.TestCase):
     def assert_rejected(self, mutate, fragment):
         spec = model_spec()

@@ -60,6 +60,9 @@ All notable changes to this project are documented here. Format follows
 
 ### Fixed
 
+- Pipeline notes about one deal, row or value are singular: "1 deal worth
+  £22.5k closes after the period end and is left out", where they said
+  "close ... and are".
 - A SOM computed without a SAM was labelled "% of SAM". It now says "% of
   TAM (no SAM given)".
 - **Two documentation claims the code did not meet.** The rubric reference
