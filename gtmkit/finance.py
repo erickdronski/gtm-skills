@@ -430,3 +430,14 @@ def summarize(
         "sign_changes": sign_changes(flows),
         "irr_is_ambiguous": sign_changes(flows) > 1,
     }
+
+
+if __name__ == "__main__":  # pragma: no cover
+    # A library module, not an analysis; running it used to exit 0 silently.
+    import sys
+
+    sys.stderr.write(
+        "gtmkit.finance is a library module, not a command. Run gtmkit (or "
+        "python3 -m gtmkit) to list the analyses.\n"
+    )
+    raise SystemExit(2)

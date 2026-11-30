@@ -351,3 +351,14 @@ def weakest_confidence(confidences: Iterable[str]) -> str:
         if level in levels:
             return level
     return "assumption"
+
+
+if __name__ == "__main__":  # pragma: no cover
+    # A library module, not an analysis; running it used to exit 0 silently.
+    import sys
+
+    sys.stderr.write(
+        "gtmkit.evidence is a library module, not a command. Run gtmkit (or "
+        "python3 -m gtmkit) to list the analyses.\n"
+    )
+    raise SystemExit(2)

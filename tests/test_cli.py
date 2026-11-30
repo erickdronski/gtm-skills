@@ -932,6 +932,15 @@ class TestStreams(unittest.TestCase):
         ):
             cli.run(broken, [], prog="gtmkit sizing")
 
+    def test_library_modules_say_they_are_not_commands(self):
+        for name in ("evidence", "expr", "finance", "fmt", "numbers", "report"):
+            with self.subTest(module=name):
+                proc = self.child("-m", "gtmkit.%s" % name)
+                out, err = proc.communicate(timeout=60)
+                self.assertEqual(proc.returncode, 2)
+                self.assertEqual(out, b"")
+                self.assertIn(b"is a library module, not a command", err)
+
     def test_every_module_entry_point_goes_through_run(self):
         for name in ANALYSIS_NAMES:
             with self.subTest(module=name):

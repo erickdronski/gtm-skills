@@ -151,3 +151,14 @@ def _too_large(original: Any) -> str:
         "%r is larger than %s, beyond any amount, price or count an analysis "
         "here expects" % (shown, "{:,.0f}".format(MAX_MAGNITUDE))
     )
+
+
+if __name__ == "__main__":  # pragma: no cover
+    # A library module, not an analysis; running it used to exit 0 silently.
+    import sys
+
+    sys.stderr.write(
+        "gtmkit.numbers is a library module, not a command. Run gtmkit (or "
+        "python3 -m gtmkit) to list the analyses.\n"
+    )
+    raise SystemExit(2)

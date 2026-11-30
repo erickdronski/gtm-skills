@@ -73,6 +73,9 @@ All notable changes to this project are documented here. Format follows
 
 ### Fixed
 
+- `python3 -m gtmkit.report`, `.finance`, `.expr`, `.evidence`, `.fmt` and
+  `.numbers` exited 0 without a word. Each now says it is a library module
+  and how to list the analyses, and exits 2.
 - The funnel accepted the same stage name twice, and `--cost-stage` priced
   the first one; `--cost-stage` without `--cost-per-unit` or `--cpm` was
   ignored. Both are now input errors (exit 2).

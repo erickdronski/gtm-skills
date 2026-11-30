@@ -217,3 +217,14 @@ def bar(fraction: float, width: int = 20, filled: str = "█", empty: str = "░
     fraction = max(0.0, min(1.0, float(fraction)))
     count = round(fraction * width)
     return filled * count + empty * (width - count)
+
+
+if __name__ == "__main__":  # pragma: no cover
+    # A library module, not an analysis; running it used to exit 0 silently.
+    import sys
+
+    sys.stderr.write(
+        "gtmkit.fmt is a library module, not a command. Run gtmkit (or "
+        "python3 -m gtmkit) to list the analyses.\n"
+    )
+    raise SystemExit(2)

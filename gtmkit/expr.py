@@ -313,3 +313,14 @@ def referenced_names(expression: str) -> Dict[str, None]:
 
     visit(tree)
     return names
+
+
+if __name__ == "__main__":  # pragma: no cover
+    # A library module, not an analysis; running it used to exit 0 silently.
+    import sys
+
+    sys.stderr.write(
+        "gtmkit.expr is a library module, not a command. Run gtmkit (or "
+        "python3 -m gtmkit) to list the analyses.\n"
+    )
+    raise SystemExit(2)
