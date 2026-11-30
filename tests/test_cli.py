@@ -221,6 +221,25 @@ class TestDispatch(unittest.TestCase):
         for name in ANALYSIS_NAMES:
             self.assertIn(name, err)
 
+    def test_starter_and_analysis_names_work_in_either_place(self):
+        code, out, _ = run(["value-case", NORTHWIND, "--check"])
+        self.assertEqual(code, 0)
+        self.assertIn("is valid", out)
+        for alias, kind in (("valuecase", "value-case"), ("qualify", "deal")):
+            with self.subTest(alias=alias), tempfile.TemporaryDirectory() as tmp:
+                target = os.path.join(tmp, "starter.json")
+                self.assertEqual(run(["init", alias, "--out", target])[0], 0)
+                with open(target, "rb") as handle:
+                    self.assertEqual(handle.read(), cli.starter_bytes(kind))
+
+    def test_help_and_version_after_an_analysis(self):
+        code, out, _ = run(["help", "sizing"])
+        self.assertEqual(code, 0)
+        self.assertIn("usage: gtmkit sizing", out)
+        self.assertEqual(
+            run(["sizing", "--version"])[:2], (0, "gtmkit %s\n" % __version__)
+        )
+
     def test_an_option_in_place_of_the_analysis_exits_2(self):
         code, _, err = run(["--format", "json"])
         self.assertEqual(code, 2)

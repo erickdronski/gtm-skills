@@ -244,6 +244,13 @@ def run(
         return EXIT_INTERNAL
 
 
+# The starter kinds and the analyses grew different names (init value-case,
+# then gtmkit valuecase; init deal, then gtmkit qualify). Each spelling works
+# in the other place too, so the name someone just used is never an error.
+ANALYSIS_ALIASES = {"value-case": "valuecase"}
+INIT_ALIASES = {"valuecase": "value-case", "qualify": "deal"}
+
+
 def emit(text: str, out: Optional[str]) -> int:
     """Print an analysis's output, or write it to ``out``; return the exit code.
 
@@ -404,7 +411,10 @@ def _init(argv: Sequence[str], prog: str = "gtmkit") -> int:
         formatter_class=argparse.RawDescriptionHelpFormatter,
     )
     parser.add_argument(
-        "kind", choices=[kind for kind, _, _, _ in STARTERS], help="which starter"
+        "kind",
+        type=lambda kind: INIT_ALIASES.get(kind, kind),
+        choices=[kind for kind, _, _, _ in STARTERS],
+        help="which starter (valuecase and qualify also work)",
     )
     parser.add_argument(
         "--out", metavar="FILE", help="write the starter to FILE instead of stdout"
@@ -468,17 +478,20 @@ def main(argv: Optional[Sequence[str]] = None, prog: str = "gtmkit") -> int:
 
 def _front_door(argv: Optional[Sequence[str]] = None, prog: str = "gtmkit") -> int:
     args = list(sys.argv[1:] if argv is None else argv)
+    names = [name for name, _, _ in ANALYSES]
+    if len(args) == 2 and args[0] == "help":
+        # "gtmkit help sizing" is "gtmkit sizing --help", not the listing.
+        args = [args[1], "--help"]
     if not args or args[0] in ("-h", "--help", "help"):
         sys.stdout.write(_usage(prog))
         return 0
-    if args[0] in ("-V", "--version"):
+    if args[0] in ("-V", "--version") or args[1:] in (["--version"], ["-V"]):
         sys.stdout.write("gtmkit %s\n" % __version__)
         return 0
-    command, rest = args[0], args[1:]
+    command, rest = ANALYSIS_ALIASES.get(args[0], args[0]), args[1:]
     if command == "init":
         return _init(rest, prog)
 
-    names = [name for name, _, _ in ANALYSES]
     if command not in names:
         if command.startswith("-"):
             problem = "expected an analysis name first, got %r." % command

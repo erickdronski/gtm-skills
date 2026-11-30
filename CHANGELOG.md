@@ -8,6 +8,10 @@ All notable changes to this project are documented here. Format follows
 
 ### Added
 
+- `gtmkit value-case` runs `valuecase`, and `gtmkit init valuecase` and
+  `gtmkit init qualify` print the `value-case` and `deal` starters, so each
+  name works in the other place. `gtmkit help <analysis>` shows that
+  analysis's help, and `gtmkit <analysis> --version` prints the version.
 - Every option of every analysis has help text (fourteen had none, among
   them the funnel's `--target-revenue`, `--audience-ceiling` and
   `--currency`), and every analysis's `--help` ends with its exit statuses.
