@@ -47,6 +47,7 @@ from __future__ import annotations
 import argparse
 import csv
 import json
+import math
 import sys
 from typing import Any, Dict, List, Mapping, Optional, Sequence
 
@@ -269,21 +270,90 @@ class Rubric:
             raise RubricError("'min_coverage' must be between 0 and 1")
         self.min_coverage = float(min_coverage)
 
-        tiers = raw.get("tiers") or [
-            {"min": 0.8, "label": "A"},
-            {"min": 0.6, "label": "B"},
-            {"min": 0.4, "label": "C"},
-            {"min": 0.0, "label": "D"},
-        ]
-        self.tiers = sorted(tiers, key=lambda t: t["min"], reverse=True)
+        self.tiers = _parse_tiers(raw.get("tiers"))
 
         self.total_weight = sum(c.weight for c in self.criteria)
 
     def tier(self, fit: float) -> str:
+        # _parse_tiers guarantees a tier starting at 0, so every fit has one.
         for entry in self.tiers:
             if fit >= entry["min"]:
-                return str(entry["label"])
-        return str(self.tiers[-1]["label"]) if self.tiers else "?"
+                return entry["label"]
+        raise RubricError("fit %r is below every tier" % fit)  # pragma: no cover
+
+
+_DEFAULT_TIERS = (
+    {"min": 0.8, "label": "A"},
+    {"min": 0.6, "label": "B"},
+    {"min": 0.4, "label": "C"},
+    {"min": 0.0, "label": "D"},
+)
+# The scorer's own labels: a disqualified record is OUT and an under-researched
+# one UNKNOWN, and the ranking sorts on them, so a tier may not borrow either.
+_RESERVED_TIERS = ("OUT", "UNKNOWN")
+
+
+def _parse_tiers(raw: Any) -> List[Dict[str, Any]]:
+    """Validate ``tiers``, highest first, so every fit from 0 to 1 has a label.
+
+    A score below the lowest tier used to take that tier's label anyway: a
+    32% fit was called "Tier 2" by a rubric whose Tier 2 starts at 55%. The
+    lowest tier must therefore start at 0, which says in the rubric what a
+    score below every real tier is called instead of leaving it to chance.
+    """
+    if raw is None:
+        return [dict(tier) for tier in _DEFAULT_TIERS]
+    if not isinstance(raw, list) or not raw:
+        raise RubricError(
+            "'tiers' must be a non-empty array of objects such as "
+            '{"min": 0.8, "label": "A"}; leave it out for the A/B/C/D default'
+        )
+    parsed: List[Dict[str, Any]] = []
+    for entry in raw:
+        if not isinstance(entry, Mapping):
+            raise RubricError(
+                "each tier must be an object with 'min' and 'label': %r" % (entry,)
+            )
+        label = entry.get("label")
+        if isinstance(label, bool) or not isinstance(label, (str, int, float)):
+            raise RubricError("tier %r needs a 'label'" % (dict(entry),))
+        label = str(label).strip()
+        if not label:
+            raise RubricError("tier %r needs a non-empty 'label'" % (dict(entry),))
+        if label.upper() in _RESERVED_TIERS:
+            raise RubricError(
+                "tier label %r is reserved: the scorer labels disqualified "
+                "records OUT and under-researched ones UNKNOWN" % label
+            )
+        low = entry.get("min")
+        if (
+            isinstance(low, bool)
+            or not isinstance(low, (int, float))
+            or not math.isfinite(low)
+            or not 0 <= low <= 1
+        ):
+            raise RubricError(
+                "tier %r needs a 'min' between 0 and 1, the share of the "
+                "maximum score where it starts (0.8 for 80%%); got %r" % (label, low)
+            )
+        parsed.append({"min": float(low), "label": label})
+    for key in ("label", "min"):
+        values = [tier[key] for tier in parsed]
+        repeated = sorted({v for v in values if values.count(v) > 1}, key=str)
+        if repeated:
+            raise RubricError(
+                "two tiers share the %s %r; each tier needs its own" % (key, repeated[0])
+            )
+    parsed.sort(key=lambda tier: tier["min"], reverse=True)
+    lowest = parsed[-1]
+    if lowest["min"] > 0:
+        raise RubricError(
+            "the lowest tier, %r, starts at %s, so a score below it would get a "
+            "tier it does not meet. Add a tier that starts at 0 for those "
+            'records, for example {"min": 0, "label": "Below %s"}'
+            % (lowest["label"], fmt_pct(lowest["min"]), lowest["label"])
+        )
+    return parsed
 
 
 def _disqualified(rubric: Rubric, record: Mapping[str, Any]) -> Optional[str]:

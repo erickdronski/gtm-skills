@@ -13,8 +13,21 @@ All notable changes to this project are documented here. Format follows
   `summary.payback_relapse`, `summary.discounted_payback_relapse` and
   `floor_case.payback_relapse` (`null` when there is none).
 
+### Breaking
+
+- **Rubric tiers are validated.** A rubric whose lowest tier starts above 0,
+  an empty `tiers` array, a tier without a numeric `min` from 0 to 1 or
+  without a `label`, two tiers with the same `min` or label, and a tier
+  labelled `OUT` or `UNKNOWN` are now rubric errors (exit 2) in
+  `gtmkit scoring` and `gtmkit qualify`. To migrate, add a tier for scores
+  below your lowest one, for example `{"min": 0, "label": "Not a fit"}`.
+
 ### Fixed
 
+- **A score below every tier got the lowest tier's label.** In a rubric with
+  tiers at 0.75 and 0.55, a 32% fit was labelled "Tier 2", and `qualify` with
+  a one-tier MEDDPICC rubric called a 33% floor COMMIT. Such a rubric is now
+  refused with a message naming the tier to add (see Breaking).
 - **Payback for a phased investment.** Payback was the first time the running
   total climbed out of a deficit, even when a later outlay pushed it back
   below zero. A $50k pilot with $200k a year of benefit and a $750k rollout in

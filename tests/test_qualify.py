@@ -600,5 +600,17 @@ class TestDefaultAsOf(unittest.TestCase):
         self.assertEqual(result["as_of"], datetime.date.today().isoformat())
 
 
+
+class TestTierFloor(unittest.TestCase):
+    def test_a_rubric_without_a_zero_tier_is_refused(self):
+        # With only COMMIT at 0.8, the example's 33% floor was called COMMIT.
+        with open(qualify_module.DEFAULT_RUBRIC, encoding="utf-8") as handle:
+            raw = json.load(handle)
+        raw["tiers"] = [{"min": 0.8, "label": "COMMIT"}]
+        with self.assertRaises(QualifyError) as ctx:
+            QualificationRubric(raw)
+        self.assertIn("the lowest tier, 'COMMIT', starts at 80%", str(ctx.exception))
+
+
 if __name__ == "__main__":
     unittest.main()

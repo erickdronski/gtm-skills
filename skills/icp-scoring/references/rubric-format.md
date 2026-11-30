@@ -26,7 +26,7 @@ The schema for `gtmkit.scoring`, used by both `icp-scoring` and
 | `name` | no | Document title; defaults to "Unnamed rubric". |
 | `scale` | no | Positive number, defaults to `5`. Every score must fall in `0..scale`. |
 | `min_coverage` | no | 0–1, defaults to `0.6`. Below this, a record is held out of ranking. |
-| `tiers` | no | Sorted descending by `min`. Defaults to A/B/C/D at 0.8/0.6/0.4/0. |
+| `tiers` | no | Objects with `min` (0–1: the share of the maximum score where the tier starts) and `label`, in any order. The lowest tier must start at `0`, so every score gets a tier it meets; a rubric without one is rejected. `min` values and labels must be unique, and `OUT` and `UNKNOWN` are reserved for disqualified and under-researched records. Defaults to A/B/C/D at 0.8/0.6/0.4/0. |
 | `disqualifiers` | no | Hard exclusions with stated reasons. |
 | `criteria` | yes | Non-empty array. |
 

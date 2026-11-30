@@ -493,6 +493,67 @@ class TestScoring(unittest.TestCase):
             Rubric(data)
 
 
+class TestTiers(unittest.TestCase):
+    """A score below every tier used to take the lowest tier's label: a 32%
+    fit was "Tier 2" in a rubric whose Tier 2 starts at 55%."""
+
+    def test_a_rubric_must_say_what_a_score_below_its_tiers_is_called(self):
+        tiers = [{"min": 0.75, "label": "Tier 1"}, {"min": 0.55, "label": "Tier 2"}]
+        with self.assertRaises(RubricError) as ctx:
+            Rubric(rubric_dict(tiers=tiers))
+        message = str(ctx.exception)
+        self.assertIn("the lowest tier, 'Tier 2', starts at 55%", message)
+        self.assertIn('{"min": 0, "label": "Below Tier 2"}', message)
+
+    def test_a_low_score_gets_the_floor_tier_it_meets(self):
+        tiers = [
+            {"min": 0.55, "label": "Tier 2"},
+            {"min": 0.75, "label": "Tier 1"},
+            {"min": 0, "label": "Not a fit"},
+        ]
+        rubric = Rubric(rubric_dict(tiers=tiers))
+        # 3 x 3 + 2 x 0 + 1 x 0 = 9 of 30: a 30% fit.
+        result = score_record(rubric, {"size": 200, "sponsor": "no", "industry": "x"})
+        self.assertAlmostEqual(result["fit"], 0.3)
+        self.assertEqual(result["tier"], "Not a fit")
+        self.assertEqual(rubric.tier(0.55), "Tier 2")
+        self.assertEqual(rubric.tier(0.9), "Tier 1")
+
+    def test_absent_tiers_default_to_a_through_d(self):
+        rubric = Rubric(rubric_dict())
+        self.assertEqual(
+            [(t["min"], t["label"]) for t in rubric.tiers],
+            [(0.8, "A"), (0.6, "B"), (0.4, "C"), (0.0, "D")],
+        )
+
+    def test_malformed_tiers_are_rubric_errors(self):
+        for tiers, needle in (
+            ([], "non-empty array"),
+            ("A", "non-empty array"),
+            (["A"], "must be an object"),
+            ([{"label": "A"}], "needs a 'min' between 0 and 1"),
+            ([{"min": "0.5", "label": "A"}], "needs a 'min' between 0 and 1"),
+            ([{"min": 80, "label": "A"}], "needs a 'min' between 0 and 1"),
+            ([{"min": float("nan"), "label": "A"}], "needs a 'min'"),
+            ([{"min": 0}], "needs a 'label'"),
+            ([{"min": 0, "label": "  "}], "non-empty 'label'"),
+            ([{"min": 0, "label": "unknown"}], "is reserved"),
+            ([{"min": 0, "label": "OUT"}], "is reserved"),
+            (
+                [{"min": 0.5, "label": "A"}, {"min": 0, "label": "A"}],
+                "share the label 'A'",
+            ),
+            (
+                [{"min": 0, "label": "A"}, {"min": 0, "label": "B"}],
+                "share the min 0.0",
+            ),
+        ):
+            with self.subTest(tiers=tiers):
+                with self.assertRaises(RubricError) as ctx:
+                    Rubric(rubric_dict(tiers=tiers))
+                self.assertIn(needle, str(ctx.exception))
+
+
 # --------------------------------------------------------------------------
 # Formatting
 # --------------------------------------------------------------------------
