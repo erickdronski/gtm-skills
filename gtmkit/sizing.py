@@ -36,7 +36,7 @@ import json
 import sys
 from typing import Any, Dict, List, Mapping, Optional, Sequence
 
-from .cli import emit, load_json, open_input, run
+from .cli import emit, exit_epilog, load_json, open_input, run
 from .evidence import EvidenceError, validate_input
 from .fmt import fmt_count, fmt_currency, fmt_pct, table
 
@@ -447,11 +447,19 @@ def to_markdown(result: Mapping[str, Any]) -> str:
 def main(argv: Optional[Sequence[str]] = None, prog: Optional[str] = None) -> int:
     parser = argparse.ArgumentParser(
         prog=prog or "python3 -m gtmkit.sizing",
+        epilog=exit_epilog(),
         description=("Size a market bottom-up and top-down, and reconcile the two."),
     )
     parser.add_argument("--spec", required=True, help="path to the sizing JSON spec")
-    parser.add_argument("--format", choices=("markdown", "json"), default="markdown")
-    parser.add_argument("--out")
+    parser.add_argument(
+        "--format",
+        choices=("markdown", "json"),
+        default="markdown",
+        help="output format (default: markdown)",
+    )
+    parser.add_argument(
+        "--out", metavar="FILE", help="write to this file instead of stdout"
+    )
     args = parser.parse_args(argv)
 
     try:

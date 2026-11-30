@@ -35,7 +35,7 @@ import json
 import sys
 from typing import Any, Dict, List, Optional, Sequence, Tuple
 
-from .cli import emit, open_input, run
+from .cli import emit, exit_epilog, open_input, run
 from .fmt import fmt_count, fmt_currency, table
 from .numbers import NumberError, parse_number
 
@@ -533,6 +533,7 @@ def to_markdown(result: Dict[str, Any]) -> str:
 def main(argv: Optional[Sequence[str]] = None, prog: Optional[str] = None) -> int:
     parser = argparse.ArgumentParser(
         prog=prog or "python3 -m gtmkit.pricing",
+        epilog=exit_epilog(),
         description=(
             "Van Westendorp price sensitivity from a CSV of survey responses."
         ),
@@ -542,9 +543,23 @@ def main(argv: Optional[Sequence[str]] = None, prog: Optional[str] = None) -> in
         required=True,
         help="CSV with columns: too_cheap, cheap, expensive, too_expensive",
     )
-    parser.add_argument("--currency", default="USD")
-    parser.add_argument("--format", choices=("markdown", "json"), default="markdown")
-    parser.add_argument("--out")
+    parser.add_argument(
+        "--currency",
+        default="USD",
+        help=(
+            "ISO code for prices in the output (default: USD); the code and "
+            "currency symbols are accepted in the CSV"
+        ),
+    )
+    parser.add_argument(
+        "--format",
+        choices=("markdown", "json"),
+        default="markdown",
+        help="output format (default: markdown)",
+    )
+    parser.add_argument(
+        "--out", metavar="FILE", help="write to this file instead of stdout"
+    )
     args = parser.parse_args(argv)
 
     try:

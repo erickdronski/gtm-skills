@@ -51,7 +51,7 @@ import re
 import sys
 from typing import Any, Dict, List, Mapping, Optional, Sequence, Tuple
 
-from .cli import emit, load_json, open_input, run
+from .cli import emit, exit_epilog, load_json, open_input, run
 from .fmt import fmt_pct, table
 from .numbers import NumberError, is_finite, parse_number
 
@@ -821,6 +821,7 @@ def load_records(path: str) -> List[Dict[str, Any]]:
 def main(argv: Optional[Sequence[str]] = None, prog: Optional[str] = None) -> int:
     parser = argparse.ArgumentParser(
         prog=prog or "python3 -m gtmkit.scoring",
+        epilog=exit_epilog(),
         description=(
             "Score records against a weighted rubric, reporting both fit and "
             "how much of the score had real data behind it."
@@ -833,8 +834,15 @@ def main(argv: Optional[Sequence[str]] = None, prog: Optional[str] = None) -> in
         default="name",
         help="field to display as the record label (default: name)",
     )
-    parser.add_argument("--format", choices=("markdown", "json"), default="markdown")
-    parser.add_argument("--out")
+    parser.add_argument(
+        "--format",
+        choices=("markdown", "json"),
+        default="markdown",
+        help="output format (default: markdown)",
+    )
+    parser.add_argument(
+        "--out", metavar="FILE", help="write to this file instead of stdout"
+    )
     args = parser.parse_args(argv)
 
     try:

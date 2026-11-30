@@ -677,6 +677,57 @@ class TestOut(unittest.TestCase):
         self.assertEqual(out.getvalue(), "text\n")
 
 
+class TestHelp(unittest.TestCase):
+    """Fifteen options printed no help at all (the funnel's --target-revenue,
+    --audience-ceiling and --currency among them). Every option of every
+    analysis, and of init, now says what it takes."""
+
+    def parser_of(self, main):
+        import argparse
+
+        captured = []
+
+        class Captured(Exception):
+            pass
+
+        def capture(parser, *args, **kwargs):
+            captured.append(parser)
+            raise Captured
+
+        patch = mock.patch.object(argparse.ArgumentParser, "parse_args", capture)
+        with patch, self.assertRaises(Captured):
+            main([])
+        return captured[0]
+
+    def test_every_analysis_help_lists_the_exit_statuses(self):
+        for name in ANALYSIS_NAMES:
+            with self.subTest(analysis=name):
+                code, out, _ = run([name, "--help"])
+                self.assertEqual(code, 0)
+                flat = " ".join(out.split())
+                self.assertIn("exit status: 0 the analysis ran; 1", flat)
+                self.assertIn("2 the input or arguments are invalid", flat)
+        _, out, _ = run(["funnel", "--help"])
+        self.assertIn(
+            "1 the plan needs more audience than --audience-ceiling, or the output",
+            " ".join(out.split()),
+        )
+
+    def test_every_option_has_help(self):
+        mains = {
+            name: importlib.import_module("gtmkit.%s" % name).main
+            for name in ANALYSIS_NAMES
+        }
+        mains["init"] = cli._init
+        for name, main in mains.items():
+            parser = self.parser_of(main)
+            for action in parser._actions:
+                with self.subTest(analysis=name, option=action.dest):
+                    self.assertTrue(
+                        action.help, "%s %s has no help" % (name, action.dest)
+                    )
+
+
 class TestByteOrderMark(unittest.TestCase):
     """Notepad's "UTF-8 with BOM" and PowerShell 5's Out-File -Encoding utf8
     write a byte-order mark, and every JSON input was refused with

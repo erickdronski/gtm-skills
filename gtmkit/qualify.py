@@ -42,7 +42,7 @@ import sys
 from importlib import resources
 from typing import Any, Dict, List, Mapping, Optional, Sequence, Tuple
 
-from .cli import emit, load_json, open_input, run
+from .cli import emit, exit_epilog, load_json, open_input, run
 from .evidence import MIN_SOURCE_CHARS, weasel_phrases
 from .fmt import fmt_currency, fmt_pct, table
 from .numbers import NumberError, parse_number
@@ -1253,6 +1253,7 @@ def to_markdown(result: Mapping[str, Any]) -> str:
 def main(argv: Optional[Sequence[str]] = None, prog: Optional[str] = None) -> int:
     parser = argparse.ArgumentParser(
         prog=prog or "python3 -m gtmkit.qualify",
+        epilog=exit_epilog(),
         description=(
             "Score one deal against MEDDPICC, keeping what is confirmed apart "
             "from what is only believed, and name the next thing to confirm."
@@ -1265,8 +1266,15 @@ def main(argv: Optional[Sequence[str]] = None, prog: Optional[str] = None) -> in
     parser.add_argument(
         "--as-of", help="date the call is made, YYYY-MM-DD (default: spec, then today)"
     )
-    parser.add_argument("--format", choices=("markdown", "json"), default="markdown")
-    parser.add_argument("--out", help="write to this file instead of stdout")
+    parser.add_argument(
+        "--format",
+        choices=("markdown", "json"),
+        default="markdown",
+        help="output format (default: markdown)",
+    )
+    parser.add_argument(
+        "--out", metavar="FILE", help="write to this file instead of stdout"
+    )
     args = parser.parse_args(argv)
 
     try:

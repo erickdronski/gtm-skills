@@ -30,7 +30,7 @@ import math
 import sys
 from typing import Any, Dict, List, Optional, Sequence, Tuple
 
-from .cli import emit, finite_number, run
+from .cli import emit, exit_epilog, finite_number, run
 from .fmt import fmt_count, fmt_currency, fmt_multiple, fmt_pct, table
 
 __all__ = ["FunnelError", "Stage", "main", "plan"]
@@ -367,21 +367,33 @@ def to_markdown(result: Dict[str, Any], currency: Optional[str] = None) -> str:
 def main(argv: Optional[Sequence[str]] = None, prog: Optional[str] = None) -> int:
     parser = argparse.ArgumentParser(
         prog=prog or "python3 -m gtmkit.funnel",
+        epilog=exit_epilog("the plan needs more audience than --audience-ceiling"),
         description=(
             "Work backwards from a revenue target to the funnel volume and "
             "spend it requires."
         ),
     )
-    parser.add_argument("--target-revenue", type=finite_number, required=True)
     parser.add_argument(
-        "--acv", type=finite_number, required=True, help="average contract value"
+        "--target-revenue",
+        type=finite_number,
+        required=True,
+        help="new revenue the plan must land, e.g. 4000000 or 4,000,000",
+    )
+    parser.add_argument(
+        "--acv",
+        type=finite_number,
+        required=True,
+        help="average contract value of one closed deal, in the same currency",
     )
     parser.add_argument(
         "--stage",
         action="append",
         required=True,
         metavar="NAME:RATE",
-        help="stage and its conversion rate to the next stage, repeatable",
+        help=(
+            "a stage and its conversion rate to the next stage, as a decimal "
+            "(mql:0.25 = 25%%); repeat in funnel order, top first"
+        ),
     )
     parser.add_argument(
         "--win-rate",
@@ -396,19 +408,44 @@ def main(argv: Optional[Sequence[str]] = None, prog: Optional[str] = None) -> in
     parser.add_argument(
         "--cost-per-unit",
         type=finite_number,
-        help="cost of one unit at --cost-stage",
+        help="cost of one unit at --cost-stage (default stage: the first)",
     )
     parser.add_argument(
         "--cpm",
         type=finite_number,
         help="cost per thousand impressions; shorthand for --cost-per-unit cpm/1000",
     )
-    parser.add_argument("--cost-stage", help="stage the cost applies to")
-    parser.add_argument("--audience-ceiling", type=finite_number)
-    parser.add_argument("--sales-cycle-days", type=int)
-    parser.add_argument("--currency", default="USD")
-    parser.add_argument("--format", choices=("markdown", "json"), default="markdown")
-    parser.add_argument("--out", help="write to this file instead of stdout")
+    parser.add_argument(
+        "--cost-stage",
+        help="stage the cost applies to (default: the first stage); needs a cost",
+    )
+    parser.add_argument(
+        "--audience-ceiling",
+        type=finite_number,
+        help=(
+            "how many people or accounts the first stage can reach; exit 1 when "
+            "the plan needs more (without it, feasibility is unverified)"
+        ),
+    )
+    parser.add_argument(
+        "--sales-cycle-days",
+        type=int,
+        help="days from first touch to close, to say when the work must start",
+    )
+    parser.add_argument(
+        "--currency",
+        default="USD",
+        help="ISO code for amounts in the output (default: USD); no conversion",
+    )
+    parser.add_argument(
+        "--format",
+        choices=("markdown", "json"),
+        default="markdown",
+        help="output format (default: markdown)",
+    )
+    parser.add_argument(
+        "--out", metavar="FILE", help="write to this file instead of stdout"
+    )
     args = parser.parse_args(argv)
 
     cost_per_unit = args.cost_per_unit

@@ -8,6 +8,9 @@ All notable changes to this project are documented here. Format follows
 
 ### Added
 
+- Every option of every analysis has help text (fourteen had none, among
+  them the funnel's `--target-revenue`, `--audience-ceiling` and
+  `--currency`), and every analysis's `--help` ends with its exit statuses.
 - `gtmkit funnel --out FILE`, as every other analysis has. The 0.4.0 note
   that `--out` behaves the same "in every analysis" was not true of the
   funnel until now.

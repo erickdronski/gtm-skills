@@ -48,6 +48,7 @@ __all__ = [
     "NUL_TEXT",
     "STARTERS",
     "emit",
+    "exit_epilog",
     "finite_number",
     "load_json",
     "main",
@@ -63,6 +64,21 @@ EXIT_INTERNAL = 70  # EX_SOFTWARE: a bug in gtmkit, never the user's input
 EXIT_INTERRUPTED = 130  # 128 + SIGINT
 EXIT_BROKEN_PIPE = 141  # 128 + SIGPIPE: the reader stopped reading
 ISSUES_URL = "https://github.com/erickdronski/gtm-skills/issues"
+
+
+def exit_epilog(no: str = "") -> str:
+    """The exit statuses, for the end of every analysis's ``--help``.
+
+    ``no`` names what exit status 1 means for this analysis besides an
+    output that could not be written, such as the funnel's ceiling check.
+    """
+    return (
+        "exit status: 0 the analysis ran; 1 %sthe output could not be written; "
+        "2 the input or arguments are invalid; 70 a bug in gtmkit; 130 "
+        "interrupted; 141 the reader of the output stopped reading."
+        % (no + ", or " if no else "")
+    )
+
 
 # (name, what it does, example arguments). The name is the module name, so
 # every entry also runs as ``python3 -m gtmkit.<name>``.

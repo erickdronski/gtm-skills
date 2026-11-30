@@ -64,7 +64,7 @@ import sys
 from typing import Any, Dict, List, Mapping, Optional, Sequence, Tuple
 
 from . import finance
-from .cli import NUL_TEXT, emit, load_json, run
+from .cli import NUL_TEXT, emit, exit_epilog, load_json, run
 from .evidence import (
     EvidenceError,
     Input,
@@ -1150,6 +1150,7 @@ def build(spec: Mapping[str, Any]) -> ValueCase:
 def main(argv: Optional[Sequence[str]] = None, prog: Optional[str] = None) -> int:
     parser = argparse.ArgumentParser(
         prog=prog or "python3 -m gtmkit.valuecase",
+        epilog=exit_epilog(),
         description=(
             "Build an auditable business case from a declarative spec. "
             "Outputs a markdown brief, a self-contained HTML report to "

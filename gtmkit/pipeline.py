@@ -38,7 +38,7 @@ import re
 import sys
 from typing import Any, Dict, List, Mapping, Optional, Sequence, Tuple
 
-from .cli import emit, finite_number, load_json, open_input, run
+from .cli import emit, exit_epilog, finite_number, load_json, open_input, run
 from .evidence import EvidenceError, grade_evidence, validate_input
 from .fmt import fmt_currency, fmt_pct, table
 from .numbers import MAX_MAGNITUDE, NumberError, parse_number
@@ -1224,6 +1224,7 @@ def to_markdown(result: Mapping[str, Any]) -> str:
 def main(argv: Optional[Sequence[str]] = None, prog: Optional[str] = None) -> int:
     parser = argparse.ArgumentParser(
         prog=prog or "python3 -m gtmkit.pipeline",
+        epilog=exit_epilog(),
         description=(
             "Pipeline coverage, a weighted forecast with its spread, the "
             "commit view, and hygiene flags, from a pipeline export."
@@ -1266,8 +1267,15 @@ def main(argv: Optional[Sequence[str]] = None, prog: Optional[str] = None) -> in
         help="column holding the deal name (default: opportunity)",
     )
     parser.add_argument("--currency", help="override the stage model's currency")
-    parser.add_argument("--format", choices=("markdown", "json"), default="markdown")
-    parser.add_argument("--out", help="write to this file instead of stdout")
+    parser.add_argument(
+        "--format",
+        choices=("markdown", "json"),
+        default="markdown",
+        help="output format (default: markdown)",
+    )
+    parser.add_argument(
+        "--out", metavar="FILE", help="write to this file instead of stdout"
+    )
     args = parser.parse_args(argv)
 
     try:
