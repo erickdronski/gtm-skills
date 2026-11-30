@@ -342,7 +342,8 @@ def _parse_tiers(raw: Any) -> List[Dict[str, Any]]:
         repeated = sorted({v for v in values if values.count(v) > 1}, key=str)
         if repeated:
             raise RubricError(
-                "two tiers share the %s %r; each tier needs its own" % (key, repeated[0])
+                "two tiers share the %s %r; each tier needs its own"
+                % (key, repeated[0])
             )
     parsed.sort(key=lambda tier: tier["min"], reverse=True)
     lowest = parsed[-1]

@@ -600,7 +600,6 @@ class TestDefaultAsOf(unittest.TestCase):
         self.assertEqual(result["as_of"], datetime.date.today().isoformat())
 
 
-
 class TestTierFloor(unittest.TestCase):
     def test_a_rubric_without_a_zero_tier_is_refused(self):
         # With only COMMIT at 0.8, the example's 33% floor was called COMMIT.
