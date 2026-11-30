@@ -225,6 +225,18 @@ class Criterion:
                 "categorical" % (self.id, self.type)
             )
 
+    def band_for(self, number: float) -> Optional[Dict[str, Any]]:
+        """The band a numeric value falls in (highest threshold first), or None."""
+        for band in self.bands or ():
+            low = band["min"]
+            high = band["max"]
+            if low is not None and number < low:
+                continue
+            if high is not None and number > high:
+                continue
+            return band
+        return None
+
     def score(self, value: Any) -> Optional[float]:
         """Score a raw value, or ``None`` when the data is missing or unreadable.
 
@@ -261,15 +273,8 @@ class Criterion:
                 number = parse_number(value)
             except NumberError as exc:
                 return None, str(exc)
-            for band in self.bands:
-                low = band["min"]
-                high = band["max"]
-                if low is not None and number < low:
-                    continue
-                if high is not None and number > high:
-                    continue
-                return band["score"], None
-            return 0.0, None
+            band = self.band_for(number)
+            return (0.0 if band is None else band["score"]), None
 
         if self.type == "boolean":
             text = str(value).strip().lower()
@@ -566,15 +571,21 @@ def score_record(rubric: Rubric, record: Mapping[str, Any]) -> Dict[str, Any]:
             continue
         known_weight += criterion.weight
         earned += points * criterion.weight
-        detail.append(
-            {
-                "id": criterion.id,
-                "label": criterion.label,
-                "weight": criterion.weight,
-                "value": raw_value,
-                "score": points,
-            }
-        )
+        entry = {
+            "id": criterion.id,
+            "label": criterion.label,
+            "weight": criterion.weight,
+            "value": raw_value,
+            "score": points,
+        }
+        if criterion.type == "numeric":
+            # Which band matched, as the rubric reference promises; None when
+            # the value fell below every band and scored 0.
+            band = criterion.band_for(parse_number(raw_value))
+            entry["band"] = (
+                None if band is None else {"min": band["min"], "max": band["max"]}
+            )
+        detail.append(entry)
 
     # Fit is computed over *known* weight only, so an unresearched account is
     # reported as low-coverage rather than low-fit. Scoring it over total

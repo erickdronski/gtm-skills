@@ -60,6 +60,11 @@ All notable changes to this project are documented here. Format follows
 
 ### Fixed
 
+- **Two documentation claims the code did not meet.** The rubric reference
+  said `--format json` names the band each numeric value matched; the detail
+  now carries `band` (`{"min": 500, "max": null}`, or `null` below every
+  band). The CI workflow said the oldest and newest Pythons run on macOS and
+  Windows; only 3.12 does, and the comment now says so.
 - **Sizing advised a range narrower than its inputs support.** When the two
   methods agreed, the verdict said to report the span between their central
   estimates: £42.7M to £44.1M, a 3% band, when each method's own ranges

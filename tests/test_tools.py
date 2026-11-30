@@ -714,6 +714,18 @@ class TestScoring(unittest.TestCase):
         self.assertEqual(data["columns_not_found"], ["industry"])
         self.assertAlmostEqual(data["results"][0]["coverage"], 5 / 6)
 
+    def test_json_detail_names_the_band_that_matched(self):
+        # The rubric reference promised "which band matched"; the detail had
+        # no band at all.
+        result = score_record(
+            self.rubric, {"size": "1,200", "sponsor": "yes", "industry": "retail"}
+        )
+        detail = {d["id"]: d for d in result["detail"]}
+        self.assertEqual(detail["size"]["band"], {"min": 500, "max": None})
+        self.assertNotIn("band", detail["sponsor"])
+        low = score_record(self.rubric, {"size": 10, "sponsor": "no", "industry": "x"})
+        self.assertIsNone({d["id"]: d for d in low["detail"]}["size"]["band"])
+
     def test_numeric_below_all_bands_scores_zero(self):
         result = score_record(
             self.rubric, {"size": 10, "sponsor": "true", "industry": "logistics"}

@@ -180,8 +180,10 @@ then `OUT`. The markdown output ends with a "research these before ranking them"
 section naming exactly which fields each under-covered record is missing — that
 list is usually the highest-leverage work available to the team.
 
-`--format json` gives per-criterion detail for every record, including which
-band matched and what each contributed.
+`--format json` gives per-criterion detail for every record: the value, its
+score and weight, and for a numeric criterion the band that matched (`"band":
+{"min": 500, "max": null}`, or `null` when the value fell below every band and
+scored 0). An unreadable value carries `unreadable` with the reason instead.
 
 ## Setting tier boundaries
 
