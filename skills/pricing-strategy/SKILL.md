@@ -92,6 +92,11 @@ question, and in real survey data they are routinely 5–15% of responses.
 Leaving them in is the most common reason two analysts get different answers
 from the same file. Rejected rows are listed rather than silently discarded.
 
+When two curves run level and equal across a stretch of prices instead of
+crossing at one, the table shows that point as a range (`$40–$47`): the data
+fits every price in it equally, and one more response could move a single
+reported price from one end to the other. Report the range.
+
 **What the output means, and what it does not.** The acceptable band runs from
 the point of marginal cheapness to the point of marginal expensiveness. The
 optimal price point is where the fewest people reject the product on price in

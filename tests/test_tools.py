@@ -421,6 +421,38 @@ class TestPricing(unittest.TestCase):
         self.assertLess(time.perf_counter() - start, 10)
         self.assertEqual(result["sample"]["usable"], 20000)
 
+    def test_a_plateau_is_reported_as_the_range_it_spans(self):
+        # Every "too cheap" answer is at most 40 and every "too expensive"
+        # answer at least 47, so nobody rejects a price between them. The
+        # report said "Optimal price point | 40", and one more answer moved
+        # it to 47.
+        from gtmkit.pricing import to_markdown
+
+        rows = [
+            response(30 + i % 11, 41 + i % 3, 44 + i % 3, 47 + i % 5) for i in range(20)
+        ]
+        result = analyze(rows)
+        self.assertEqual(
+            result["plateaus"]["optimal_price_point"], {"low": 40.0, "high": 47.0}
+        )
+        self.assertEqual(result["points"]["optimal_price_point"], 40.25)
+        brief = to_markdown(result)
+        self.assertIn("| Optimal price point             | $40–$47 |", brief)
+        self.assertIn(
+            "Optimal price point: no respondent calls any price between $40 and "
+            "$47 too cheap or too expensive.",
+            brief,
+        )
+        self.assertIn("is not one price: the data fits anything from $40 to $47", brief)
+
+    def test_a_clean_crossing_has_no_plateau(self):
+        from gtmkit.pricing import _intersect
+
+        point, plateau = _intersect([1, 2, 3], [1.0, 0.5, 0.0], [0.0, 0.25, 1.0])
+        self.assertIsNone(plateau)
+        # The difference runs 1, 0.25, -1: it crosses 0.25 / 1.25 past 2.
+        self.assertAlmostEqual(point, 2.2)
+
     def test_missing_column_is_a_hard_error(self):
         with self.assertRaises(PricingError) as ctx:
             parse_responses([{"too_cheap": 1, "cheap": 2}])

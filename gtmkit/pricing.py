@@ -154,22 +154,59 @@ def _curves(
     }
 
 
+# (point, the curves that meet there, and how a reader names them)
+_POINTS = (
+    ("point_of_marginal_cheapness", "too_cheap", "expensive"),
+    ("optimal_price_point", "too_cheap", "too_expensive"),
+    ("indifference_price_point", "cheap", "expensive"),
+    ("point_of_marginal_expensiveness", "cheap", "too_expensive"),
+)
+_CURVE_NAMES = {
+    "too_cheap": "too cheap",
+    "cheap": "cheap",
+    "expensive": "expensive",
+    "too_expensive": "too expensive",
+}
+
+
 def _intersect(
-    grid: Sequence[float], a: Sequence[float], b: Sequence[float]
-) -> Optional[float]:
-    """First price where curve ``a`` crosses curve ``b``, linearly interpolated."""
+    grid: Sequence[float],
+    a: Sequence[float],
+    b: Sequence[float],
+    prices: Optional[Sequence[float]] = None,
+) -> Tuple[Optional[float], Optional[Dict[str, float]]]:
+    """Where curve ``a`` first meets curve ``b``, and the range if they run level.
+
+    Returns ``(point, plateau)``. The point is the first price where the
+    curves meet, linearly interpolated between grid prices. When the curves
+    are equal over a stretch of prices rather than crossing at one, the data
+    does not single out a price there, and ``plateau`` is ``{"low", "high"}``,
+    snapped out to the observed ``prices`` that bound it: with every "too
+    cheap" answer at or below 40 and every "too expensive" answer at or above
+    47, no respondent rejects anything between them, and reporting 40 alone
+    hid that one answer more could move the point to the other end.
+    """
+    observed = sorted(prices) if prices else list(grid)
     for i in range(len(grid) - 1):
         d0 = a[i] - b[i]
         d1 = a[i + 1] - b[i + 1]
         if d0 == 0:
-            return grid[i]
+            last = i
+            while last + 1 < len(grid) and a[last + 1] - b[last + 1] == 0:
+                last += 1
+            if last == i:
+                return grid[i], None
+            low = observed[max(bisect.bisect_right(observed, grid[i]) - 1, 0)]
+            high_index = bisect.bisect_left(observed, grid[last])
+            high = observed[min(high_index, len(observed) - 1)]
+            return grid[i], {"low": low, "high": high, "level": a[i]}
         if d0 * d1 < 0:
             span = d0 - d1
             if span == 0:
-                return grid[i]
+                return grid[i], None
             fraction = d0 / span
-            return grid[i] + fraction * (grid[i + 1] - grid[i])
-    return None
+            return grid[i] + fraction * (grid[i + 1] - grid[i]), None
+    return None, None
 
 
 def analyze(rows: Sequence[Dict[str, Any]], currency: str = "USD") -> Dict[str, Any]:
@@ -198,10 +235,19 @@ def analyze(rows: Sequence[Dict[str, Any]], currency: str = "USD") -> Dict[str, 
             grid.extend(price + step * k for k in range(1, 4))
     curves = _curves(responses, grid)
 
-    pmc = _intersect(grid, curves["too_cheap"], curves["expensive"])
-    pme = _intersect(grid, curves["cheap"], curves["too_expensive"])
-    opp = _intersect(grid, curves["too_cheap"], curves["too_expensive"])
-    ipp = _intersect(grid, curves["cheap"], curves["expensive"])
+    found = {
+        name: _intersect(grid, curves[first], curves[second], prices)
+        for name, first, second in _POINTS
+    }
+    plateaus = {
+        name: {"low": plateau["low"], "high": plateau["high"]}
+        for name, (_, plateau) in found.items()
+        if plateau is not None
+    }
+    pmc = found["point_of_marginal_cheapness"][0]
+    pme = found["point_of_marginal_expensiveness"][0]
+    opp = found["optimal_price_point"][0]
+    ipp = found["indifference_price_point"][0]
 
     n = len(responses)
     total = n + len(rejected)
@@ -224,10 +270,48 @@ def analyze(rows: Sequence[Dict[str, Any]], currency: str = "USD") -> Dict[str, 
             "indifference_price_point": ipp,
             "point_of_marginal_expensiveness": pme,
         },
+        # Points whose curves run level and equal over a range of prices,
+        # where the data does not identify one price; each point above is
+        # the low end of its range.
+        "plateaus": plateaus,
+        "plateau_notes": [
+            note
+            for note in (
+                _plateau_note(name, found[name][1], first, second, currency)
+                for name, first, second in _POINTS
+                if found[name][1] is not None
+            )
+            if note
+        ],
         "acceptable_range": {"low": pmc, "high": pme},
         "range_width_pct": (((pme - pmc) / pmc) if (pmc and pme and pmc > 0) else None),
-        "interpretation": _interpretation(pmc, opp, ipp, pme, currency),
+        "interpretation": _interpretation(pmc, opp, ipp, pme, currency, plateaus),
     }
+
+
+PLATEAU_NOTE = (
+    "A range in the Price column is where the two curves run level and equal, "
+    "so the data fits every price in it equally and does not pick one."
+)
+
+
+def _plateau_note(
+    name: str,
+    plateau: Dict[str, float],
+    first: str,
+    second: str,
+    currency: str,
+) -> Optional[str]:
+    """The sentence for a range where nobody answered either way, else None."""
+    if plateau["level"] != 0:
+        return None
+    return "%s: no respondent calls any price between %s and %s %s or %s." % (
+        name.replace("_", " ").capitalize(),
+        fmt_currency(plateau["low"], currency),
+        fmt_currency(plateau["high"], currency),
+        _CURVE_NAMES[first],
+        _CURVE_NAMES[second],
+    )
 
 
 def _reliability_note(n: int, reliability: str) -> str:
@@ -255,7 +339,9 @@ def _interpretation(
     ipp: Optional[float],
     pme: Optional[float],
     currency: str,
+    plateaus: Optional[Dict[str, Dict[str, float]]] = None,
 ) -> str:
+    plateaus = plateaus or {}
     if pmc is None or pme is None:
         return (
             "The curves do not intersect cleanly, which usually means the "
@@ -264,24 +350,51 @@ def _interpretation(
             "separately — a blended curve across two populations describes "
             "neither."
         )
+
+    def shown(name: str, value: float) -> str:
+        if name in plateaus:
+            return "%s–%s" % (
+                fmt_currency(plateaus[name]["low"], currency),
+                fmt_currency(plateaus[name]["high"], currency),
+            )
+        return fmt_currency(value, currency)
+
     parts = [
         "The acceptable band runs from %s to %s."
-        % (fmt_currency(pmc, currency), fmt_currency(pme, currency))
+        % (
+            shown("point_of_marginal_cheapness", pmc),
+            shown("point_of_marginal_expensiveness", pme),
+        )
     ]
-    if opp is not None:
+    opp_range = plateaus.get("optimal_price_point")
+    if opp_range is not None:
+        parts.append(
+            "The optimal price point — where the fewest people reject the "
+            "product on price in either direction — is not one price: the data "
+            "fits anything from %s to %s equally."
+            % (
+                fmt_currency(opp_range["low"], currency),
+                fmt_currency(opp_range["high"], currency),
+            )
+        )
+    elif opp is not None:
         parts.append(
             "The optimal price point — where the fewest people reject the "
             "product on price in either direction — is %s."
             % fmt_currency(opp, currency)
         )
     if ipp is not None and opp is not None:
-        if ipp > opp:
+        top_of_opp = opp_range["high"] if opp_range else opp
+        if ipp > top_of_opp:
             parts.append(
                 "Indifference sits above the optimal point (%s vs %s), which "
                 "typically signals a brand or category where buyers read price "
                 "as a quality signal. There is room to price toward the upper "
                 "half of the band."
-                % (fmt_currency(ipp, currency), fmt_currency(opp, currency))
+                % (
+                    shown("indifference_price_point", ipp),
+                    shown("optimal_price_point", opp),
+                )
             )
         else:
             parts.append(
@@ -318,30 +431,43 @@ def to_markdown(result: Dict[str, Any]) -> str:
     lines.append(sample["reliability_note"])
     lines.append("")
 
+    plateaus = result.get("plateaus", {})
+
+    def price(name: str) -> str:
+        if name in plateaus:
+            return "%s–%s" % (
+                fmt_currency(plateaus[name]["low"], cur),
+                fmt_currency(plateaus[name]["high"], cur),
+            )
+        return fmt_currency(points[name], cur)
+
     rows = [
         [
             "Point of marginal cheapness",
-            fmt_currency(points["point_of_marginal_cheapness"], cur),
+            price("point_of_marginal_cheapness"),
             "Below this, buyers start doubting quality",
         ],
         [
             "Optimal price point",
-            fmt_currency(points["optimal_price_point"], cur),
+            price("optimal_price_point"),
             "Fewest rejections in either direction",
         ],
         [
             "Indifference price point",
-            fmt_currency(points["indifference_price_point"], cur),
+            price("indifference_price_point"),
             "Equal shares call it cheap and expensive",
         ],
         [
             "Point of marginal expensiveness",
-            fmt_currency(points["point_of_marginal_expensiveness"], cur),
+            price("point_of_marginal_expensiveness"),
             "Above this, resistance rises sharply",
         ],
     ]
     lines.append(table(["Point", "Price", "What it means"], rows))
     lines.append("")
+    if plateaus:
+        lines.append(" ".join([PLATEAU_NOTE, *result.get("plateau_notes", ())]))
+        lines.append("")
 
     lines.append("## Interpretation")
     lines.append("")

@@ -60,6 +60,14 @@ All notable changes to this project are documented here. Format follows
 
 ### Fixed
 
+- **A Van Westendorp plateau was reported as one price.** When every "too
+  cheap" answer was at most £40 and every "too expensive" answer at least
+  £47, nobody rejected any price between them, but the report said "Optimal
+  price point | £40"; one more response moved it to £47. A point whose curves
+  run level and equal across a stretch of prices is now shown as that range
+  (`£40–£47`) in the table and the interpretation, with a note, and the JSON
+  carries `plateaus` (`{"low": 40, "high": 47}`) and `plateau_notes`. The
+  `points` values are unchanged: each is the low end of its range.
 - **Van Westendorp was quadratic.** 3,000 responses took 8.5 seconds and
   10,000 about a minute and a half, because every response was counted at
   every grid price. Each column is now sorted once and counted by bisection:
