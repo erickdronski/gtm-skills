@@ -101,8 +101,10 @@ class TestFormulas(Workspace):
     def test_a_domain_error_at_a_range_bound_is_a_spec_error(self):
         # Fine at the base value of 2.0; sqrt of a negative at the low bound.
         path = self.case_with("volume * sqrt(unit_saving - 1.75)")
+        # The domain error's wording is Python's and changed in 3.14.
         self.assert_one_line_error(
-            ["valuecase", path, "--check"], "unit_saving=1.5: math domain error"
+            ["valuecase", path, "--check"],
+            "cannot be evaluated with volume=100000.0, unit_saving=1.5:",
         )
 
     def test_formula_results_must_be_finite_real_numbers(self):
@@ -169,7 +171,35 @@ class TestHugeAndDeepInput(Workspace):
             ["pipeline", csv_path, "--stages", deep],
         ):
             with self.subTest(argv=argv[:2]):
-                self.assert_one_line_error(argv, "nested too deeply to read as JSON")
+                code, out, err = run(argv)
+                self.assertEqual((code, out), (2, ""), err)
+                self.assertEqual(len(err.strip().splitlines()), 1, err)
+                # Python 3.9-3.13 cannot parse this depth. 3.14 can, and then
+                # the document is the wrong shape or too deep to process.
+                self.assertTrue(
+                    any(
+                        needle in err
+                        for needle in (
+                            "nested too deeply to read as JSON",
+                            "must be a JSON object",
+                            "is an array, not an object",
+                            "nested too deeply to process",
+                        )
+                    ),
+                    err,
+                )
+
+    def test_recursion_from_deep_input_is_an_input_error(self):
+        def deep(argv=None, prog=None):
+            raise RecursionError("maximum recursion depth exceeded")
+
+        err = io.StringIO()
+        with contextlib.redirect_stderr(err):
+            code = cli.run(deep, [], prog="gtmkit scoring")
+        self.assertEqual(code, 2)
+        self.assertEqual(
+            err.getvalue(), "gtmkit scoring: an input is nested too deeply to process\n"
+        )
 
 
 class TestRubricStructure(Workspace):
@@ -242,6 +272,9 @@ class TestRubricStructure(Workspace):
     def test_records_that_are_not_objects_are_refused(self):
         self.assert_one_line_error(
             self.scoring(records=[1, 2, 3]), "record 1 is 1, not an object"
+        )
+        self.assert_one_line_error(
+            self.scoring(records=[[{"a": 1}]]), "record 1 is an array, not an object"
         )
         stages = os.path.join(REPO_ROOT, "examples", "pipeline", "stages.json")
         self.assert_one_line_error(

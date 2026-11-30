@@ -52,7 +52,8 @@ allowed to be. The migration is in the same bullet.
   not an array for `in` or `not in`.
 - **New exit statuses** where a traceback used to end the run: 130 for
   Ctrl-C, 141 when the reader of a pipe stops early, 70 for a bug in gtmkit,
-  and 1 for a closed standard output. A script that treated any non-zero
+  1 for a closed standard output, and 2 for input nested too deeply to
+  process. A script that treated any non-zero
   status as failure needs no change; one that matched exit 1 for these cases
   should match the new numbers.
 
@@ -95,7 +96,7 @@ allowed to be. The migration is in the same bullet.
   `non-numeric price`.
 - Amounts and rates on the command line are read like file values, so
   `4,000,000` and `$45,000` are accepted.
-- 577 tests, up from 504, including a subprocess test of each stream
+- 581 tests, up from 504, including a subprocess test of each stream
   failure and `tests/test_hostile.py` for every input that used to end in a
   traceback.
 

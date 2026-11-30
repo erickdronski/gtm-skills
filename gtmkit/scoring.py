@@ -846,9 +846,12 @@ def _json_records(data: Any, path: str) -> List[Dict[str, Any]]:
         )
     for number, record in enumerate(data, start=1):
         if not isinstance(record, dict):
+            # A container is named, not printed: it may be nested too deeply
+            # to print, or simply too long for one line.
+            shown = "an array" if isinstance(record, list) else "%r" % (record,)
             raise RubricError(
-                "%s: record %d is %r, not an object of field values"
-                % (name, number, record)
+                "%s: record %d is %s, not an object of field values"
+                % (name, number, shown)
             )
     return data
 

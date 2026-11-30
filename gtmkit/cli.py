@@ -231,6 +231,12 @@ def run(
         except (OSError, ValueError, AttributeError):
             pass
         return EXIT_BROKEN_PIPE
+    except RecursionError:
+        # Only input reaches this: JSON nested deeper than the interpreter can
+        # walk. Python 3.14 parses far deeper documents than 3.9-3.13 did, so
+        # the error can surface later, formatting a message or a report.
+        sys.stderr.write("%s: an input is nested too deeply to process\n" % name)
+        return 2
     except StdoutClosed:
         sys.stderr.write(
             "%s: cannot write the output: standard output is closed; pass --out "
