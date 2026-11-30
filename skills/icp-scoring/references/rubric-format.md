@@ -69,8 +69,11 @@ entirely makes what you chose not to measure visible.
 Bands are evaluated highest threshold first; the first match wins. Each band
 takes `min`, `max`, or both. A value matching no band scores `0`.
 
-Values are parsed leniently — `"1,200"` and `"$1,200"` both work — because real
-CRM exports contain both.
+Values are read strictly, the same way by every analysis: `"1,200"`,
+`"$1,200"` and `"1 200"` all read as 1200, but a value with only one reading in
+some conventions is refused rather than guessed — a decimal comma (`"19,50"`),
+a point that could group thousands (`"12.500"`), and a percent sign (`"13%"`,
+whose unit the rubric has to state). A refused value scores as missing.
 
 ### boolean
 

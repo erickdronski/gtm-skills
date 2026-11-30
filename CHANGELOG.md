@@ -22,8 +22,24 @@ All notable changes to this project are documented here. Format follows
   `gtmkit scoring` and `gtmkit qualify`. To migrate, add a tier for scores
   below your lowest one, for example `{"min": 0, "label": "Not a fit"}`.
 
+### Changed
+
+- Pricing, pipeline and scoring read numbers with one strict parser,
+  `gtmkit.numbers.parse_number`. A pricing row rejected for a price it cannot
+  read now says why: `non-numeric price (too_cheap: 'n/a' is not a number)`
+  where it said `non-numeric price`.
+
 ### Fixed
 
+- **European number formats were misread.** `pricing` stripped commas, so a
+  survey answer of `19,50` was read as 1950; the row passed validation and
+  moved the optimal price by 18% in a 70-row survey. `pipeline` stripped
+  separators, so `€5.000,00` became 5 and `12.500` became 12.50, both kept in
+  the totals. `scoring` read `1,50` as 150. A decimal comma, a point that
+  could group thousands, and a percent sign are now refused with the reason:
+  pricing and pipeline list the row, and scoring counts the value as missing.
+  `pricing` also accepts the `£`, `€` and `¥` symbols and the `--currency`
+  code, where it rejected `£35` as non-numeric.
 - **A score below every tier got the lowest tier's label.** In a rubric with
   tiers at 0.75 and 0.55, a 32% fit was labelled "Tier 2", and `qualify` with
   a one-tier MEDDPICC rubric called a 33% floor COMMIT. Such a rubric is now

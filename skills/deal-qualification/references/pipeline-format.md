@@ -44,7 +44,7 @@ export's `Close Date` works.
 
 | Column | Required | Rule |
 |--------|----------|------|
-| `amount` | yes | Positive. `$` and thousands separators are fine; `186k` is not. |
+| `amount` | yes | Positive. A currency symbol or the model's currency code and comma thousands separators are fine (`$186,000`, `GBP 186,000`); `186k`, a decimal comma (`186.000,00`) and a point that could group thousands (`186.000`) are excluded with the reason. |
 | `stage` | yes | A stage id from the model. `Closed Won` and friends are excluded with a pointer to `--closed`. |
 | `close_date` | yes | `YYYY-MM-DD`. US-style dates are refused, not guessed — 03/04 is two different days. |
 | `opportunity` | no | The deal's name (see `--name-field`). |

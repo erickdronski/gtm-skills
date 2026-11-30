@@ -53,6 +53,7 @@ from typing import Any, Dict, List, Mapping, Optional, Sequence
 
 from .cli import emit, open_input
 from .fmt import fmt_pct, table
+from .numbers import NumberError, parse_number
 
 __all__ = ["Rubric", "RubricError", "main", "score_all", "score_record"]
 
@@ -168,8 +169,8 @@ class Criterion:
 
         if self.type == "numeric":
             try:
-                number = float(str(value).replace(",", "").replace("$", ""))
-            except (TypeError, ValueError):
+                number = parse_number(value)
+            except NumberError:
                 return None
             for band in self.bands:
                 low = band["min"]
@@ -366,7 +367,7 @@ def _disqualified(rubric: Rubric, record: Mapping[str, Any]) -> Optional[str]:
         target = rule["value"]
         try:
             if op in ("<", "<=", ">", ">="):
-                number = float(str(value).replace(",", "").replace("$", ""))
+                number = parse_number(value)
                 target_number = float(target)
                 hit = (
                     (op == "<" and number < target_number)

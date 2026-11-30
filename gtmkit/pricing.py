@@ -36,6 +36,7 @@ from typing import Any, Dict, List, Optional, Sequence, Tuple
 
 from .cli import emit, open_input
 from .fmt import fmt_count, fmt_currency, table
+from .numbers import NumberError, parse_number
 
 __all__ = ["PricingError", "analyze", "main"]
 
@@ -60,9 +61,14 @@ class Response:
 
 
 def parse_responses(
-    rows: Sequence[Dict[str, Any]],
+    rows: Sequence[Dict[str, Any]], currency: Optional[str] = None
 ) -> Tuple[List[Response], List[Dict[str, Any]]]:
-    """Split raw rows into valid responses and rejected rows with reasons."""
+    """Split raw rows into valid responses and rejected rows with reasons.
+
+    Prices go through :func:`gtmkit.numbers.parse_number`, so a currency
+    symbol or the ``currency`` code is accepted and an answer written with a
+    decimal comma ("19,50") is rejected and listed rather than read as 1950.
+    """
     valid: List[Response] = []
     rejected: List[Dict[str, Any]] = []
 
@@ -73,15 +79,23 @@ def parse_responses(
                 "row %d is missing column(s): %s. Required columns are: %s"
                 % (index, ", ".join(missing), ", ".join(_COLUMNS))
             )
-        try:
-            values = [
-                float(str(row[c]).replace(",", "").replace("$", "").strip())
-                for c in _COLUMNS
-            ]
-        except (TypeError, ValueError):
-            rejected.append(
-                {"row": index, "reason": "non-numeric price", "data": dict(row)}
-            )
+        values = []
+        problems = []
+        for column in _COLUMNS:
+            raw = row[column]
+            if raw is None or not str(raw).strip():
+                problems.append((column, "%s is blank" % column))
+                continue
+            try:
+                values.append(parse_number(raw, currency))
+            except NumberError as exc:
+                problems.append((column, "%s: %s" % (column, exc)))
+        if problems:
+            # The first problem in full; usually the rest repeat it.
+            reason = "non-numeric price (%s" % problems[0][1]
+            if len(problems) > 1:
+                reason += "; also %s" % ", ".join(c for c, _ in problems[1:])
+            rejected.append({"row": index, "reason": reason + ")", "data": dict(row)})
             continue
         if any(v < 0 for v in values):
             rejected.append(
@@ -148,7 +162,7 @@ def _intersect(
 
 def analyze(rows: Sequence[Dict[str, Any]], currency: str = "USD") -> Dict[str, Any]:
     """Run the full price sensitivity analysis."""
-    responses, rejected = parse_responses(rows)
+    responses, rejected = parse_responses(rows, currency)
     if len(responses) < 2:
         raise PricingError(
             "only %d usable response(s) after validation. Van Westendorp needs "

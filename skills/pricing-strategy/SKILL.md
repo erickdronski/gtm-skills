@@ -81,6 +81,10 @@ PYTHONPATH="${CLAUDE_PLUGIN_ROOT}" python3 -m gtmkit.pricing \
 ```
 
 The CSV needs columns `too_cheap`, `cheap`, `expensive`, `too_expensive`.
+Prices may carry a currency symbol or the `--currency` code (`£35`,
+`GBP 35`); an answer written with a decimal comma (`19,50`) is rejected and
+listed rather than read as 1950, so ask for a point if the survey tool exports
+commas.
 
 The implementation validates monotonicity per respondent and drops rows where
 the four answers are not in ascending order — those respondents misread the

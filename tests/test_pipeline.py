@@ -380,6 +380,30 @@ class TestRowHandling(unittest.TestCase):
         # The totals are untouched by every excluded row.
         self.assertAlmostEqual(result["weighted"], 100000)
 
+    def test_amounts_in_another_convention_are_excluded_not_misread(self):
+        # "€5.000,00" used to enter as 5 and "12.500" as 12.50, both kept.
+        records = []
+        for name, amount in (
+            ("pound", "£31,000"),
+            ("euro", "€5.000,00"),
+            ("dollar", "$12,500"),
+            ("points", "12.500"),
+        ):
+            records.append(
+                {
+                    "opportunity": name,
+                    "amount": amount,
+                    "stage": "early",
+                    "close_date": "2026-11-01",
+                }
+            )
+        result = run(records)
+        reasons = {r["deal"]: r["reason"] for r in result["excluded_rows"]}
+        self.assertEqual(set(reasons), {"euro", "points"})
+        self.assertIn("comma as the decimal separator", reasons["euro"])
+        self.assertIn("could be read two ways", reasons["points"])
+        self.assertAlmostEqual(result["pipeline"], 43500)
+
     def test_unreadable_optional_value_keeps_the_deal(self):
         records = rows()
         records[0]["last_activity"] = "last week"

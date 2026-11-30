@@ -269,7 +269,10 @@ class TestPricing(unittest.TestCase):
     def test_rejects_non_numeric(self):
         _valid, rejected = parse_responses([response("n/a", 40, 80, 120)])
         self.assertEqual(len(rejected), 1)
-        self.assertEqual(rejected[0]["reason"], "non-numeric price")
+        self.assertEqual(
+            rejected[0]["reason"],
+            "non-numeric price (too_cheap: 'n/a' is not a number)",
+        )
 
     def test_rejects_negative_prices(self):
         _valid, rejected = parse_responses([response(-5, 40, 80, 120)])
@@ -279,6 +282,26 @@ class TestPricing(unittest.TestCase):
         valid, rejected = parse_responses([response(10, 20, 30, 40)])
         self.assertEqual(len(valid), 1)
         self.assertEqual(len(rejected), 0)
+
+    def test_a_decimal_comma_answer_is_rejected_not_read_as_hundreds(self):
+        # Read as 1950/3450/5450/7950, this row was monotonic, so it passed
+        # validation and moved the upper intersections.
+        rows = self.sample()
+        decimal_comma = response("19,50", "34,50", "54,50", "79,50")
+        valid, rejected = parse_responses([*rows, decimal_comma])
+        self.assertEqual(len(valid), len(rows))
+        self.assertEqual(rejected[0]["row"], len(rows) + 1)
+        self.assertIn("comma as the decimal separator", rejected[0]["reason"])
+        self.assertEqual(
+            analyze([*rows, decimal_comma])["points"], analyze(rows)["points"]
+        )
+
+    def test_currency_symbols_and_the_currency_code_are_read(self):
+        valid, rejected = parse_responses(
+            [response("£20", "£35", "GBP 55", "80 GBP")], "GBP"
+        )
+        self.assertEqual(rejected, [])
+        self.assertEqual(valid[0].too_expensive, 80.0)
 
     def test_missing_column_is_a_hard_error(self):
         with self.assertRaises(PricingError) as ctx:
@@ -410,6 +433,13 @@ class TestScoring(unittest.TestCase):
         )
         detail = {d["id"]: d["score"] for d in result["detail"]}
         self.assertEqual(detail["industry"], 0.0)
+
+    def test_a_decimal_comma_is_not_read_as_thousands(self):
+        result = score_record(
+            self.rubric, {"size": "1,50", "sponsor": "yes", "industry": "logistics"}
+        )
+        detail = {d["id"]: d["score"] for d in result["detail"]}
+        self.assertIsNone(detail["size"])
 
     def test_numeric_parsing_tolerates_formatting(self):
         result = score_record(

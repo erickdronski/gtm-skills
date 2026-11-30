@@ -41,6 +41,7 @@ from typing import Any, Dict, List, Mapping, Optional, Sequence, Tuple
 from .cli import emit, open_input
 from .evidence import EvidenceError, grade_evidence, validate_input
 from .fmt import fmt_currency, fmt_pct, table
+from .numbers import NumberError, parse_number
 from .scoring import RubricError, load_records
 
 __all__ = [
@@ -317,16 +318,18 @@ def _require_date(value: Any, flag: str) -> datetime.date:
     return parsed
 
 
-def _parse_amount(value: Any) -> Optional[float]:
-    text = "" if value is None else str(value).strip()
-    text = re.sub(r"[\s,$€£¥]", "", text)
-    if not text:
-        return None
+def _parse_amount(value: Any, currency: Optional[str]) -> Tuple[Optional[float], str]:
+    """An amount and, when it cannot be read, the reason in words.
+
+    Read by :func:`gtmkit.numbers.parse_number`: "€5.000,00" is excluded as a
+    decimal comma, where stripping separators used to turn it into 5.
+    """
+    if value is None or not str(value).strip():
+        return None, "amount is blank"
     try:
-        amount = float(text)
-    except ValueError:
-        return None
-    return amount if math.isfinite(amount) else None
+        return parse_number(value, currency), ""
+    except NumberError as exc:
+        return None, "amount %s" % exc
 
 
 def _parse_rows(
@@ -369,9 +372,9 @@ def _parse_rows(
                 % (row.get("stage"), ", ".join(model.index))
             )
 
-        amount = _parse_amount(row.get("amount"))
+        amount, amount_problem = _parse_amount(row.get("amount"), model.currency)
         if amount is None:
-            problems.append("amount %r is not a number" % (row.get("amount"),))
+            problems.append(amount_problem)
         elif amount <= 0:
             problems.append(
                 "amount must be positive; a zero-amount deal is a placeholder "
