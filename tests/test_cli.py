@@ -857,6 +857,10 @@ class TestStreams(unittest.TestCase):
             json.dump(spec, handle)
         return path
 
+    @unittest.skipIf(
+        os.name == "nt",
+        "Windows reports a closed pipe at a point that depends on its buffering",
+    )
     def test_a_reader_that_stops_early_is_not_a_traceback(self):
         with tempfile.TemporaryDirectory() as tmp:
             path = self.big_case(tmp)
@@ -955,7 +959,9 @@ class TestStreams(unittest.TestCase):
                 )
                 out, err = proc.communicate(data, timeout=60)
                 self.assertEqual(proc.returncode, 0, err)
-                self.assertEqual(out.decode("utf-8"), run([*prefix, path, *extra])[1])
+                # Windows writes "\r\n" to a piped stdout; compare the text.
+                text = out.decode("utf-8").replace("\r\n", "\n")
+                self.assertEqual(text, run([*prefix, path, *extra])[1])
 
     def test_json_records_on_standard_input_are_read_as_json(self):
         proc = self.child(

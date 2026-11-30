@@ -223,35 +223,53 @@ def run(
         sys.stderr.write("%s: interrupted\n" % name)
         return EXIT_INTERRUPTED
     except BrokenPipeError:
-        # Point stdout at /dev/null so the flush at interpreter exit does not
-        # raise the same error again.
-        try:
-            devnull = os.open(os.devnull, os.O_WRONLY)
-            os.dup2(devnull, sys.stdout.fileno())
-        except (OSError, ValueError, AttributeError):
-            pass
-        return EXIT_BROKEN_PIPE
-    except RecursionError:
-        # Only input reaches this: JSON nested deeper than the interpreter can
-        # walk. Python 3.14 parses far deeper documents than 3.9-3.13 did, so
-        # the error can surface later, formatting a message or a report.
-        sys.stderr.write("%s: an input is nested too deeply to process\n" % name)
-        return 2
+        return _reader_gone()
     except StdoutClosed:
         sys.stderr.write(
             "%s: cannot write the output: standard output is closed; pass --out "
             "FILE to write it to a file\n" % name
         )
         return 1
+    except OSError as exc:
+        # Windows can report a pipe whose reader has gone as EINVAL rather
+        # than EPIPE. Input and --out errors never get this far: each is
+        # caught where the file is opened.
+        if os.name == "nt" and exc.errno == errno.EINVAL:
+            return _reader_gone()
+        if os.environ.get("GTMKIT_DEBUG"):
+            raise
+        return _internal_error(name, exc)
+    except RecursionError:
+        # Only input reaches this: JSON nested deeper than the interpreter can
+        # walk. Python 3.14 parses far deeper documents than 3.9-3.13 did, so
+        # the error can surface later, formatting a message or a report.
+        sys.stderr.write("%s: an input is nested too deeply to process\n" % name)
+        return 2
     except Exception as exc:
         if os.environ.get("GTMKIT_DEBUG"):
             raise
-        sys.stderr.write(
-            "%s: internal error (%s: %s). This is a bug in gtmkit, not in your "
-            "input; please report it with the input that caused it at %s\n"
-            % (name, type(exc).__name__, exc, ISSUES_URL)
-        )
-        return EXIT_INTERNAL
+        return _internal_error(name, exc)
+
+
+def _reader_gone() -> int:
+    """The reader of standard output stopped reading (``| head``)."""
+    # Point stdout at the null device so the flush at interpreter exit does
+    # not raise the same error again.
+    try:
+        devnull = os.open(os.devnull, os.O_WRONLY)
+        os.dup2(devnull, sys.stdout.fileno())
+    except (OSError, ValueError, AttributeError):
+        pass
+    return EXIT_BROKEN_PIPE
+
+
+def _internal_error(name: str, exc: BaseException) -> int:
+    sys.stderr.write(
+        "%s: internal error (%s: %s). This is a bug in gtmkit, not in your "
+        "input; please report it with the input that caused it at %s\n"
+        % (name, type(exc).__name__, exc, ISSUES_URL)
+    )
+    return EXIT_INTERNAL
 
 
 # The starter kinds and the analyses grew different names (init value-case,
