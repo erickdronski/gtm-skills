@@ -277,10 +277,14 @@ NUL_TEXT = (
 def open_input(
     path: str,
     error: Type[Exception],
-    encoding: str = "utf-8",
+    encoding: str = "utf-8-sig",
     newline: Optional[str] = None,
 ) -> Iterator[TextIO]:
     """Open an analysis's input file as text, reporting one it cannot read.
+
+    The default ``utf-8-sig`` reads UTF-8 with or without a byte-order mark:
+    Notepad's "UTF-8 with BOM" and PowerShell 5's ``Out-File -Encoding utf8``
+    write one, and the JSON parser refused every such file.
 
     A file that is not UTF-8 (PowerShell 5's ``>`` writes UTF-16), a file
     whose text contains NUL bytes (UTF-16 without a byte-order mark), or one

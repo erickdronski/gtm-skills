@@ -677,6 +677,72 @@ class TestOut(unittest.TestCase):
         self.assertEqual(out.getvalue(), "text\n")
 
 
+class TestByteOrderMark(unittest.TestCase):
+    """Notepad's "UTF-8 with BOM" and PowerShell 5's Out-File -Encoding utf8
+    write a byte-order mark, and every JSON input was refused with
+    "Unexpected UTF-8 BOM". A copy with the mark must give identical output."""
+
+    def test_every_shipped_example_reads_the_same_with_a_bom(self):
+        with tempfile.TemporaryDirectory() as tmp:
+
+            def bom(*parts):
+                target = os.path.join(tmp, "bom-" + parts[-1])
+                with open(example(*parts), "rb") as handle:
+                    data = handle.read()
+                with open(target, "wb") as handle:
+                    handle.write(b"\xef\xbb\xbf" + data)
+                return target
+
+            rubric = os.path.join(
+                REPO_ROOT,
+                "skills",
+                "deal-qualification",
+                "assets",
+                "meddpicc-rubric.json",
+            )
+            bom_rubric = os.path.join(tmp, "bom-meddpicc.json")
+            with open(rubric, "rb") as src, open(bom_rubric, "wb") as dst:
+                dst.write(b"\xef\xbb\xbf" + src.read())
+            pairs = {
+                "valuecase": (
+                    [NORTHWIND],
+                    [bom("value-case", "northwind-support-deflection.json")],
+                ),
+                "sizing": (
+                    ["--spec", example("sizing", "agent-observability-na.json")],
+                    ["--spec", bom("sizing", "agent-observability-na.json")],
+                ),
+                "qualify": (
+                    [example("deal", "kestrel-expansion.json"), "--rubric", rubric],
+                    [bom("deal", "kestrel-expansion.json"), "--rubric", bom_rubric],
+                ),
+                "scoring": (
+                    ["--rubric", example("icp", "rubric.json")],
+                    ["--rubric", bom("icp", "rubric.json")],
+                ),
+                "pipeline": (
+                    ["--stages", example("pipeline", "stages.json")],
+                    ["--stages", bom("pipeline", "stages.json")],
+                ),
+            }
+            extra = {
+                "scoring": ["--records", example("icp", "accounts.csv")],
+                "pipeline": [
+                    example("pipeline", "pipeline.csv"),
+                    "--as-of",
+                    "2026-10-06",
+                ],
+                "qualify": ["--as-of", "2026-10-06"],
+            }
+            for name, (plain, marked) in pairs.items():
+                with self.subTest(analysis=name):
+                    expected = run([name, *plain, *extra.get(name, [])])
+                    got = run([name, *marked, *extra.get(name, [])])
+                    self.assertEqual(expected[0], 0, expected[2])
+                    self.assertEqual(got[0], 0, got[2])
+                    self.assertEqual(got[1], expected[1])
+
+
 class TestStreams(unittest.TestCase):
     """A reader that stops early, Ctrl-C, a closed or non-UTF-8 standard output,
     and a bug in gtmkit each ended in a traceback. Each is now one line on

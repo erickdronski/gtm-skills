@@ -56,6 +56,11 @@ All notable changes to this project are documented here. Format follows
 
 ### Fixed
 
+- **JSON saved with a UTF-8 byte-order mark was refused everywhere.**
+  Notepad's "UTF-8 with BOM" and PowerShell 5's `Out-File -Encoding utf8`
+  write one, and every analysis said `Unexpected UTF-8 BOM`. Every input is
+  now read as UTF-8 with or without the mark, and a test runs a marked copy
+  of each shipped example and compares the output.
 - **Pipes, Ctrl-C and non-UTF-8 output ended in tracebacks.** A large output
   piped into `head` ended in `BrokenPipeError`, Ctrl-C in
   `KeyboardInterrupt`, a closed standard output in `AttributeError`, and

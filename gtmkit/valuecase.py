@@ -1106,7 +1106,8 @@ def _build_cost(raw: Any, index: int, horizon: int, seen_ids: set) -> CostLine:
 def load_spec(path: str) -> ValueCase:
     """Read and validate a spec file from disk."""
     try:
-        with open(path, "r", encoding="utf-8") as handle:
+        # utf-8-sig, as open_input reads: a byte-order mark is not an error.
+        with open(path, "r", encoding="utf-8-sig") as handle:
             text = handle.read()
         if "\x00" in text:
             raise SpecError("%s is not UTF-8 text: %s" % (path, NUL_TEXT))
