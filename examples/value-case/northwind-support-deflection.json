@@ -1,5 +1,5 @@
 {
-  "name": "Support deflection and agent productivity — Northwind Logistics",
+  "name": "Support deflection and agent productivity — Northwind Logistics (fictional example)",
   "currency": "USD",
   "horizon_years": 3,
   "discount_rate_annual": 0.12,
@@ -7,7 +7,8 @@
     "prepared_for": "VP Customer Operations, Northwind Logistics",
     "prepared_by": "Solutions Consulting",
     "decision_date": "2026-09-30",
-    "status": "draft — pending measurement of deflection_rate"
+    "status": "draft — pending measurement of deflection_rate",
+    "benefit_basis": "Freed support time is modeled as capacity to absorb growth. Count it as cash savings only when payroll or contractor spend falls or a budgeted hire is avoided."
   },
   "shared_inputs": {
     "tickets_per_year": {

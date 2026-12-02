@@ -324,6 +324,7 @@ class TestDocument(unittest.TestCase):
             sorted(
                 [
                     "Net present value",
+                    "Cumulative ROI",
                     "Discounted payback",
                     "IRR",
                     "Total investment",
@@ -333,6 +334,32 @@ class TestDocument(unittest.TestCase):
             ),
         )
         self.assertEqual(html_headline(self.html), expected)
+
+    def test_cumulative_roi_uses_undiscounted_totals_and_handles_zero_cost(self):
+        # The fixture has $20,000 of benefits across three years. Raising the
+        # discount rate changes NPV, while cumulative ROI stays fixed.
+        for cost, expected in (
+            (10000, "100%"),
+            (25000, "-20%"),
+            (20000, "0%"),
+            (0, "undefined (zero investment)"),
+        ):
+            raw = spec(
+                costs=[
+                    {"id": "cost", "label": "Initial cost", "schedule": [cost, 0, 0, 0]}
+                ]
+            )
+            for rate in (0, 0.5):
+                with self.subTest(cost=cost, discount_rate=rate):
+                    raw["discount_rate_annual"] = rate
+                    case = validate_spec(raw)
+                    self.assertEqual(
+                        markdown_headline(case.to_markdown())["Cumulative ROI"],
+                        expected,
+                    )
+                    self.assertEqual(
+                        html_headline(case.to_html())["Cumulative ROI"], expected
+                    )
 
     def test_quoted_readme_numbers_appear(self):
         for quoted in ("$105.2k", "2 yr 4 mo", "32%", "$579.7k", "$311.6k"):

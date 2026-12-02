@@ -5,7 +5,7 @@ reproducible Python calculations.
 
 [![CI](https://github.com/erickdronski/gtm-skills/actions/workflows/ci.yml/badge.svg)](https://github.com/erickdronski/gtm-skills/actions/workflows/ci.yml)
 [![MIT license](https://img.shields.io/badge/license-MIT-101828)](LICENSE)
-![504 tests](https://img.shields.io/badge/tests-504-6b21a8)
+![505 tests](https://img.shields.io/badge/tests-505-6b21a8)
 
 [Install](#install) · [Example](#see-it-work) · [Share it](#share-it) ·
 [Assumptions](#the-assumption-ledger) · [Skills](#the-nine-skills) ·
@@ -113,6 +113,7 @@ evidence grade, with long lines wrapped here:
 | Metric                | Value                                                    |
 |-----------------------|----------------------------------------------------------|
 | Net present value     | $105.2k                                                  |
+| Cumulative ROI        | 36%                                                      |
 | Discounted payback    | 2 yr 4 mo                                                |
 | IRR                   | 32%                                                      |
 | Total investment      | $579.7k                                                  |
@@ -144,6 +145,11 @@ It validates the structure and specificity of source descriptions; a reviewer
 still needs to verify the underlying evidence.
 
 ## Share it
+
+[Download the complete Northwind example report (HTML)](https://github.com/erickdronski/gtm-skills/releases/download/v0.4.3/northwind-value-case.html).
+Open the file in a browser to review its assumptions, sensitivity and cash flows.
+The example models the economic value of freed support capacity. It becomes
+cash savings when spending falls or a budgeted hire is avoided.
 
 `--format html` writes the value case as one HTML file for a reader who will
 never open the spec: the headline, the evidence grade, a tornado of every

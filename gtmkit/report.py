@@ -1384,8 +1384,9 @@ code { font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; ov
 /* Headline: one hero figure, the rest are stat tiles. */
 .kpis { display: grid; grid-template-columns: 1.15fr 1fr 1fr; gap: 0; padding: 0; overflow: hidden; }
 .kpi { padding: 20px 22px 18px; border-left: 1px solid var(--border); border-top: 1px solid var(--border); min-width: 0; container-type: inline-size; }
-.kpi.hero { grid-row: 1 / span 2; border-left: 0; border-top: 0; display: flex; flex-direction: column; justify-content: center; padding: 26px 26px 24px; container-type: inline-size; }
-.kpi:nth-child(2), .kpi:nth-child(3) { border-top: 0; }
+.kpi.hero { border-left: 0; border-top: 0; display: flex; flex-direction: column; justify-content: center; padding: 26px 26px 24px; container-type: inline-size; }
+.kpi:nth-child(-n+3) { border-top: 0; }
+.kpi:nth-child(4) { border-left: 0; }
 .kpi .label { font-size: 12.5px; color: var(--ink-2); }
 .kpi .value { font-size: 25px; font-weight: 650; letter-spacing: -0.02em; line-height: 1.15; margin-top: 6px; overflow-wrap: anywhere; }
 .kpi .value.long { font-size: 16px; font-weight: 600; letter-spacing: 0; line-height: 1.35; }
@@ -1516,9 +1517,9 @@ footer a { color: inherit; }
   section { padding: 18px 16px; }
   h1 { font-size: 24px; }
   .kpis { grid-template-columns: 1fr 1fr; }
-  .kpi, .kpi:nth-child(2), .kpi:nth-child(3) { border-left: 0; border-top: 1px solid var(--border); padding: 16px; }
-  .kpi:nth-child(odd) { border-left: 1px solid var(--border); }
-  .kpi.hero { grid-column: 1 / -1; grid-row: auto; border-top: 0; border-left: 0; padding: 20px 16px; }
+  .kpi:nth-child(n) { border-left: 0; border-top: 1px solid var(--border); padding: 16px; }
+  .kpi:nth-child(even) { border-left: 1px solid var(--border); }
+  .kpi:nth-child(-n+2) { border-top: 0; }
   .kpi.hero .value { font-size: 44px; }
   .kpi.hero .value.l2 { font-size: 36px; }
   .kpi.hero .value.l3 { font-size: 30px; }

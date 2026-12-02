@@ -466,7 +466,10 @@ class ValueCase:
 
     def basis(self) -> str:
         """The one-line statement of horizon, discount rate, and currency."""
-        return "%d-year case, discounted at %s annually. All figures in %s." % (
+        return (
+            "%d-year case, discounted at %s annually. All figures in %s. "
+            "Cumulative ROI divides net undiscounted benefits by total investment over the full horizon."
+        ) % (
             self.horizon,
             fmt_pct(self.discount_rate),
             self.currency,
@@ -488,6 +491,12 @@ class ValueCase:
             irr = fmt_pct(summary["irr_annual"])
         return [
             ("Net present value", fmt_currency(summary["npv"], cur)),
+            (
+                "Cumulative ROI",
+                fmt_pct(summary["roi"])
+                if summary["roi"] is not None
+                else "undefined (zero investment)",
+            ),
             ("Discounted payback", fmt_periods(summary["discounted_payback_periods"])),
             ("IRR", irr),
             ("Total investment", fmt_currency(summary["total_investment"], cur)),

@@ -4,6 +4,14 @@ All notable changes to this project are documented here. Format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); versions follow
 [semantic versioning](https://semver.org/spec/v2.0.0.html).
 
+## [0.4.3] — 2026-12-02
+
+- The Markdown and HTML business cases now show cumulative ROI alongside NPV,
+  annual IRR and payback. ROI uses undiscounted totals over the model horizon.
+  Zero investment produces an explicit undefined result.
+- The Northwind example labels its fictional inputs and distinguishes freed
+  support capacity from cash savings. The release includes its complete HTML brief.
+
 ## [0.4.2] — 2026-11-29
 
 - An input saved as UTF-16 without a byte-order mark decodes as UTF-8 with a
