@@ -120,13 +120,47 @@ name can differ from the shared name.
 In the `inputs` of each participating driver, use
 `"deflection_rate": {"ref": "deflection_rate"}`. Supply the value, bounds,
 and evidence only in the shared definition. The sensitivity analysis varies
-all references together in one row. The floor case chooses the adverse bound
-from their combined effect. Two inline declarations remain independent even
-when they use the same name.
+all references together in one row. The swing spans the smallest to largest
+NPV across low, base, high and any interior quadratic turning point. The
+floor compares those cases and the combined stress scenario using each
+input's lower-NPV bound.
+Two inline declarations remain independent even when they use the same name.
 
 For Python scenario overrides, setting one reference in `npv_with`,
 `benefit_flows`, or `net_flows` updates every use. Conflicting overrides of the
 same shared input raise `SpecError`.
+
+### Break-even points
+
+For each ranged input, `sensitivity[].break_even` reports the values at which
+discounted project NPV is zero. All other inputs stay at base. The model
+applies the same ramp, realization, costs and discounting as the headline.
+Use `"unit": "fraction"` for a decimal rate such as 0.18 to display the
+threshold as a percentage. JSON always returns the original input scale.
+
+- `values` lists the in-range roots in ascending order. Each candidate is
+  checked against the cash flows. A root on a boundary counts.
+- `positive_when` can be `above`, `below`, `between`, `outside`, `except`,
+  `throughout` or `never`. Interpret these only within the declared range.
+- `status` distinguishes `single`, `multiple`, `touch` (zero without a sign
+  change), `none`, `all` (zero throughout), `fixed` (one allowed value) and
+  `unresolved`. Fixed and unresolved rows have no direction.
+- `turning_point` records a quadratic's interior extremum with its input
+  value and NPV. This point contributes to the swing and floor. The chart
+  still compares the two bounds to base.
+- `reason` on an unresolved row distinguishes `unsupported_formula` from
+  `precision`. Test these inputs directly, especially around pricing steps.
+
+The solver checks formula structure before interpolation. With respect to
+the varying input it supports sums, differences, products up to degree two,
+division by a constant and squaring. It splits a quadratic at its turning
+point and checks each monotone segment separately. A variable denominator,
+tier, rounding function or higher power can invalidate that method. No
+threshold is inferred from a sign change alone in those cases.
+
+For example, a one-year benefit of `4000*x*(1-x)` against a $900 cost at
+zero discount breaks even near 0.342 and 0.658. Only the interval between
+the two earns positive NPV. Both ends of the 0.25 to 0.75 range lose $150.
 
 ### The three confidence levels
 

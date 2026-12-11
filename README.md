@@ -5,7 +5,7 @@ reproducible Python calculations.
 
 [![CI](https://github.com/erickdronski/gtm-skills/actions/workflows/ci.yml/badge.svg)](https://github.com/erickdronski/gtm-skills/actions/workflows/ci.yml)
 [![MIT license](https://img.shields.io/badge/license-MIT-101828)](LICENSE)
-![505 tests](https://img.shields.io/badge/tests-505-6b21a8)
+![531 tests](https://img.shields.io/badge/tests-531-6b21a8)
 
 [Install](#install) · [Example](#see-it-work) · [Share it](#share-it) ·
 [Assumptions](#the-assumption-ledger) · [Skills](#the-nine-skills) ·
@@ -131,9 +131,9 @@ largest assumption.
 - Unmeasured assumptions: 35%
 
 **Measure this first — Tickets deflected to self-service, Reduced handle time on retained tickets / deflection_rate.**
-This one input moves NPV by $311.6k across its stated range and it flips the
-decision at a stated bound. If any number in this case deserves a measurement
-before the decision, it is this one.
+This one input moves NPV by $311.6k across the tested scenarios. It can
+reverse the decision. With other inputs at base, NPV is positive above
+13.27% within this range.
 ```
 
 This is output from the included example, not a reported customer outcome.
@@ -144,9 +144,34 @@ remaining tickets. Changing the rate updates both benefit streams.
 It validates the structure and specificity of source descriptions; a reviewer
 still needs to verify the underlying evidence.
 
+### Try a decision that changes
+
+The report calculates the **13.27% break-even deflection rate** automatically.
+Set `shared_inputs.deflection_rate.value` in the starter `case.json` to
+`0.13`, then `0.14`, running `gtmkit valuecase case.json` each time.
+
+| Time saved per remaining ticket | NPV at 13% deflection | NPV at 14% | Break-even deflection |
+|---|---:|---:|---:|
+| 1.8 minutes | −$6.1k | $16.2k | 13.27% |
+| 0.8 minutes | −$103.7k | −$80.3k | 17.44% |
+
+For the second row, change `drivers[1].inputs.minutes_saved.value` to `0.8`.
+A pilot needs to measure both how many tickets disappear and how long the
+remaining tickets take. Hitting 14% deflection alone can still leave a loss.
+
+The sensitivity table solves for zero NPV one input at a time. It handles
+linear and quadratic relationships, including two break-even points, within
+each declared range. For pricing steps and other unsupported formulas it
+marks the threshold unresolved. Check those boundaries directly.
+[See the method and JSON fields](skills/value-case/references/spec-format.md#break-even-points).
+
+The floor compares the base, individual bounds, interior quadratic turning
+points and combined stress scenario. Use `floor_case.overrides` in the JSON
+to reproduce that scenario with `case.npv_with(...)`.
+
 ## Share it
 
-[Download the complete Northwind example report (HTML)](https://github.com/erickdronski/gtm-skills/releases/download/v0.4.3/northwind-value-case.html).
+[Download the complete Northwind example report (HTML)](https://github.com/erickdronski/gtm-skills/releases/download/v0.5.0/northwind-value-case.html).
 Open the file in a browser to review its assumptions, sensitivity and cash flows.
 The example models the economic value of freed support capacity. It becomes
 cash savings when spending falls or a budgeted hire is avoided.

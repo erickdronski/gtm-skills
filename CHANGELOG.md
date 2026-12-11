@@ -4,6 +4,24 @@ All notable changes to this project are documented here. Format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); versions follow
 [semantic versioning](https://semver.org/spec/v2.0.0.html).
 
+## [Unreleased]
+
+## [0.5.0] — 2026-12-11
+
+- Markdown, HTML and JSON now report bounded NPV break-even points for
+  linear and quadratic assumptions. Shared inputs move together. Unsupported
+  formulas and numerically ambiguous cases are marked unresolved.
+- The floor and swing also account for interior quadratic turning points.
+  The Northwind walkthrough shows how ticket handling time changes the
+  break-even deflection rate from 13.27% to 17.44%.
+
+- Value-case sensitivity now includes the base in the NPV swing. Equal
+  endpoint values can still move a project from a gain to a loss.
+- The floor uses the lowest NPV across the base, individual bounds, turning points and
+  combined stress case. The JSON includes the selected scenario and overrides.
+- Markdown now carries the benefit basis when supplied. The Northwind
+  walkthrough shows how to test the deflection rate at break-even.
+
 ## [0.4.3] — 2026-12-02
 
 - The Markdown and HTML business cases now show cumulative ROI alongside NPV,

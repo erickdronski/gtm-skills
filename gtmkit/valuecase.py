@@ -50,9 +50,9 @@ Design choices worth knowing about:
   value. Conflating them hides which one you are actually arguing about.
 * **Sensitivity is one-at-a-time.** Each ranged input is swung to its low and
   high at all of its explicit references while everything else holds at base.
-  The tornado reports these individual changes. A simultaneous adverse-bound
-  scenario is reported separately as the floor.
-  This is a stress test, not a global minimum for interacting inputs.
+  Test any interior quadratic turning point too. The floor is the lowest
+  NPV observed across the base, individual changes and combined scenario.
+  Interactions can produce lower values elsewhere in the ranges.
 """
 
 from __future__ import annotations
@@ -63,7 +63,7 @@ import math
 import sys
 from typing import Any, Dict, List, Mapping, Optional, Sequence, Tuple
 
-from . import finance
+from . import _switching, finance
 from .cli import NUL_TEXT, emit
 from .evidence import (
     EvidenceError,
@@ -72,7 +72,7 @@ from .evidence import (
     validate_input,
     weakest_confidence,
 )
-from .expr import ExpressionError, evaluate, referenced_names
+from .expr import ExpressionError, degree_bound, evaluate, referenced_names
 from .fmt import fmt_currency, fmt_multiple, fmt_pct, fmt_periods, table
 
 __all__ = [
@@ -92,15 +92,14 @@ NO_RANGE_NOTE = (
     "reader to invent their own."
 )
 FLOOR_NOTE = (
-    "Every ranged input simultaneously at its unfavorable bound. This is a "
-    "stress test, not a forecast or a guaranteed minimum. Bounds are selected "
-    "one at a time against the base; interactions and non-monotonic formulas "
-    "may produce worse outcomes within the ranges."
+    "The floor compares the base, individual bounds, quadratic turning points "
+    "and the lower-NPV bounds applied together. Interactions or nonlinear "
+    "formulas may produce worse outcomes elsewhere."
 )
 # (verdict, what to do with it). The markdown bolds the verdict.
 FLOOR_HOLDS = (
-    "The case still clears zero even at the floor.",
-    " That is the strongest sentence available here — lead with it.",
+    "NPV stays positive in the tested scenarios.",
+    " Check the ranges and interactions before relying on that result.",
 )
 # The other side of the same test (floor NPV > 0), so it holds for a floor of
 # exactly zero as well as a negative one.
@@ -340,6 +339,20 @@ class ValueCase:
             low, high = inp.range
             npv_low = self.npv_with({driver.id: {name: low}})
             npv_high = self.npv_with({driver.id: {name: high}})
+            # Aliases of the same input must vary together, including when
+            # two different names occur inside the same driver.
+            aliases: Dict[Driver, set[str]] = {}
+            for member, alias in members:
+                aliases.setdefault(member, set()).add(alias)
+            degree = max(degree_bound(d.formula, names) for d, names in aliases.items())
+
+            def npv_at(value: float, key=driver.id, variable=name) -> float:
+                return self.npv_with({key: {variable: value}})
+
+            threshold = _switching.solve(inp, degree, base, npv_low, npv_high, npv_at)
+            tested = [base, npv_low, npv_high]
+            if "turning_point" in threshold:
+                tested.append(threshold["turning_point"]["npv"])
             row: Dict[str, Any] = {
                 "driver_id": driver.id,
                 "driver_label": ", ".join(dict.fromkeys(d.label for d, _ in members)),
@@ -350,12 +363,12 @@ class ValueCase:
                 "high": high,
                 "npv_low": npv_low,
                 "npv_high": npv_high,
-                "swing": abs(npv_high - npv_low),
-                "downside": min(npv_low, npv_high, base) - base,
-                "upside": max(npv_low, npv_high, base) - base,
-                "flips_decision": any(
-                    (value < 0) != (base < 0) for value in (npv_low, npv_high)
-                ),
+                "break_even": threshold,
+                # Both endpoints can move the decision in the same direction.
+                "swing": max(tested) - min(tested),
+                "downside": min(tested) - base,
+                "upside": max(tested) - base,
+                "flips_decision": min(tested) < 0 <= max(tested),
             }
             if len(members) > 1:
                 row["shared_input"] = inp.name
@@ -367,26 +380,51 @@ class ValueCase:
         return rows
 
     def floor_case(self) -> Dict[str, Any]:
-        """Every ranged input simultaneously at its unfavorable bound.
+        """Return the lowest tested NPV and its matching cash-flow scenario."""
+        return self._floor_case(self.sensitivity())
 
-        Reported separately from the tornado because compounding every downside
-        at once is not a forecast — it is a stress test. Bounds are selected
-        one at a time against the base, so interactions or non-monotonic
-        formulas can have lower values elsewhere in the declared ranges.
-        """
-        overrides: Dict[str, Dict[str, float]] = {}
+    def _floor_case(self, sensitivity: List[Dict[str, Any]]) -> Dict[str, Any]:
+        combined: Dict[str, Dict[str, float]] = {}
         base = self.npv_with()
-        for row in self.sensitivity():
-            worst = row["low"] if row["npv_low"] <= row["npv_high"] else row["high"]
-            overrides.setdefault(row["driver_id"], {})[row["input"]] = worst
+        lowest = base
+        overrides: Dict[str, Dict[str, float]] = {}
+        scenario = "base case"
+        for row in sensitivity:
+            driver, name = row["driver_id"], row["input"]
+            bound = "low" if row["npv_low"] <= row["npv_high"] else "high"
+            value = row[bound]
+            combined.setdefault(driver, {})[name] = value
+            if row["npv_" + bound] < lowest:
+                lowest = row["npv_" + bound]
+                overrides = {driver: {name: value}}
+                scenario = "%s / %s at %s" % (driver, name, fmt_multiple(value))
+            turning = row["break_even"].get("turning_point")
+            if turning and turning["npv"] < lowest:
+                lowest = turning["npv"]
+                overrides = {driver: {name: turning["input"]}}
+                scenario = "%s / %s at %.6g (turning point)" % (
+                    driver,
+                    name,
+                    turning["input"],
+                )
+
+        # Simultaneous changes can offset each other. Keep an observed loss
+        # even if the combined case recovers, including its actual payback.
+        combined_npv = self.npv_with(combined)
+        if combined_npv < lowest:
+            lowest = combined_npv
+            overrides = combined
+            scenario = "combined bounds"
         flows = self.net_flows(overrides)
         return {
-            "npv": finance.npv(self.discount_rate, flows),
+            "scenario": scenario,
+            "overrides": overrides,
+            "npv": lowest,
             "payback_periods": finance.discounted_payback_period(
                 self.discount_rate, flows
             ),
-            "delta_vs_base": finance.npv(self.discount_rate, flows) - base,
-            "still_positive": finance.npv(self.discount_rate, flows) > 0,
+            "delta_vs_base": lowest - base,
+            "still_positive": lowest > 0,
         }
 
     def evidence(self) -> Dict[str, Any]:
@@ -398,6 +436,9 @@ class ValueCase:
         one inference, and one assumption contributes roughly $67k to each
         bucket rather than $200k of pure assumption.
         """
+        return self._evidence(self.sensitivity())
+
+    def _evidence(self, sensitivity: List[Dict[str, Any]]) -> Dict[str, Any]:
         contributions: List[Tuple[str, float]] = []
         for driver in self.drivers:
             driver_npv = finance.npv(self.discount_rate, driver.schedule(self.horizon))
@@ -406,7 +447,7 @@ class ValueCase:
                     (driver.inputs[name].confidence, driver_npv * share)
                 )
         graded = grade_evidence(contributions)
-        graded["largest_assumption"] = self._largest_assumption()
+        graded["largest_assumption"] = self._largest_assumption(sensitivity)
         graded["by_input"] = self.evidence_by_input()
         return graded
 
@@ -436,28 +477,37 @@ class ValueCase:
         rows.sort(key=lambda r: abs(r["npv_attributed"]), reverse=True)
         return rows
 
-    def _largest_assumption(self) -> Optional[Dict[str, Any]]:
+    def _largest_assumption(
+        self,
+        sensitivity: List[Dict[str, Any]],
+    ) -> Optional[Dict[str, Any]]:
         """The single assumption worth spending a week measuring."""
-        candidates = [
-            row for row in self.sensitivity() if row["confidence"] == "assumption"
-        ]
+        candidates = [row for row in sensitivity if row["confidence"] == "assumption"]
         if not candidates:
             return None
         top = candidates[0]
+        threshold = top["break_even"]
+        if threshold["status"] == "unresolved":
+            advice = (
+                "The break-even point is %s. Test the range manually."
+                % _switching.describe(threshold).lower()
+            )
+        else:
+            advice = (
+                "With other inputs at base, NPV is %s within this range."
+                % _switching.describe(threshold).lower()
+            )
         return {
             "driver": top["driver_label"],
             "input": top["input"],
             "swing": top["swing"],
             "flips_decision": top["flips_decision"],
             "advice": (
-                "This one input moves NPV by %s across its stated range%s. "
-                "If any number in this case deserves a measurement before the "
-                "decision, it is this one."
+                "This one input moves NPV by %s across the tested scenarios.%s %s"
                 % (
                     fmt_currency(top["swing"], self.currency),
-                    " and it flips the decision at a stated bound"
-                    if top["flips_decision"]
-                    else "",
+                    " It can reverse the decision." if top["flips_decision"] else "",
+                    advice,
                 )
             ),
         }
@@ -511,6 +561,7 @@ class ValueCase:
         return render_value_case(self)
 
     def to_dict(self) -> Dict[str, Any]:
+        sensitivity = self.sensitivity()
         return {
             "name": self.name,
             "currency": self.currency,
@@ -524,9 +575,9 @@ class ValueCase:
             },
             "summary": self.summary(),
             "drivers": self.driver_contributions(),
-            "sensitivity": self.sensitivity(),
-            "floor_case": self.floor_case(),
-            "evidence": self.evidence(),
+            "sensitivity": sensitivity,
+            "floor_case": self._floor_case(sensitivity),
+            "evidence": self._evidence(sensitivity),
             "ledger": [
                 dict(inp.to_dict(), name=name, driver=driver.id)
                 for driver in self.drivers
@@ -536,14 +587,18 @@ class ValueCase:
 
     def to_markdown(self) -> str:
         cur = self.currency
-        evidence = self.evidence()
-        floor = self.floor_case()
+        sensitivity = self.sensitivity()
+        evidence = self._evidence(sensitivity)
+        floor = self._floor_case(sensitivity)
 
         lines: List[str] = []
         lines.append("# %s" % self.name)
         lines.append("")
         lines.append(self.basis())
         lines.append("")
+        if self.meta.get("benefit_basis"):
+            lines.append("**Benefit basis:** %s" % self.meta["benefit_basis"])
+            lines.append("")
 
         # Headline metrics first: a reader who stops after this block should
         # still have the decision-relevant facts.
@@ -651,11 +706,10 @@ class ValueCase:
         lines.append("## What would have to be true")
         lines.append("")
         lines.append(
-            "Each row swings one input across its stated range while everything "
-            "else holds at base. Sorted by how much the decision moves."
+            "Each row varies one input while the others stay at base. "
+            + _switching.NOTE
         )
         lines.append("")
-        sensitivity = self.sensitivity()
         sens_rows = [
             [
                 "%s / %s" % (row["driver_label"], row["input"]),
@@ -663,7 +717,7 @@ class ValueCase:
                 "%s to %s" % (fmt_multiple(row["low"]), fmt_multiple(row["high"])),
                 fmt_currency(row["npv_low"], cur),
                 fmt_currency(row["npv_high"], cur),
-                "yes" if row["flips_decision"] else "no",
+                _switching.describe(row["break_even"]),
             ]
             for row in sensitivity[:BRIEF_ROWS]
         ]
@@ -676,7 +730,7 @@ class ValueCase:
                         "Range",
                         "NPV at low",
                         "NPV at high",
-                        "Flips decision",
+                        "NPV within range",
                     ],
                     sens_rows,
                 )
@@ -692,6 +746,7 @@ class ValueCase:
         lines.append("")
         lines.append(FLOOR_NOTE)
         lines.append("")
+        lines.append("- Lowest tested scenario: %s" % floor["scenario"])
         lines.append(
             "- NPV at the floor: **%s** (%s vs base)"
             % (
@@ -1118,11 +1173,11 @@ def main(argv: Optional[Sequence[str]] = None, prog: Optional[str] = None) -> in
         case = load_spec(args.spec)
         # Building the whole model is part of the check: a range bound that
         # divides by zero is only reached when the sensitivity runs.
-        model = case.to_dict()
         if args.check:
+            case.to_dict()
             output = ""
         elif args.format == "json":
-            output = json.dumps(model, indent=2, sort_keys=False)
+            output = json.dumps(case.to_dict(), indent=2, sort_keys=False)
         elif args.format == "html":
             output = case.to_html()
         else:
