@@ -5,7 +5,7 @@ reproducible Python calculations.
 
 [![CI](https://github.com/erickdronski/gtm-skills/actions/workflows/ci.yml/badge.svg)](https://github.com/erickdronski/gtm-skills/actions/workflows/ci.yml)
 [![MIT license](https://img.shields.io/badge/license-MIT-101828)](LICENSE)
-![505 tests](https://img.shields.io/badge/tests-505-6b21a8)
+![511 tests](https://img.shields.io/badge/tests-511-6b21a8)
 
 [Install](#install) · [Example](#see-it-work) · [Share it](#share-it) ·
 [Assumptions](#the-assumption-ledger) · [Skills](#the-nine-skills) ·
@@ -143,6 +143,22 @@ The example uses one deflection rate for both avoided tickets and handle time on
 remaining tickets. Changing the rate updates both benefit streams.
 It validates the structure and specificity of source descriptions; a reviewer
 still needs to verify the underlying evidence.
+
+### Try a decision that changes
+
+In the starter `case.json`, change `shared_inputs.deflection_rate.value`
+from `0.18` to `0.13`. Run `gtmkit valuecase case.json`, then repeat with
+`0.14`. At 13% deflection the project loses $6.1k in present value. At 14%
+it gains $16.2k. Both benefit streams vary linearly with deflection, so the
+break-even point is about **13.27%** with the other inputs held constant.
+That gives a pilot team a concrete question to investigate before committing
+to the subscription.
+
+For your own cases, the sensitivity table tests the base and two bounds.
+If a pricing tier or other threshold falls between them, test values on both
+sides of it. The floor reports the lowest observed NPV across the base,
+individual bounds and combined stress scenario. JSON includes
+`floor_case.overrides` to reproduce that scenario with `case.npv_with(...)`.
 
 ## Share it
 

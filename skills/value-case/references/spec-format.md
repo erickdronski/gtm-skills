@@ -120,9 +120,10 @@ name can differ from the shared name.
 In the `inputs` of each participating driver, use
 `"deflection_rate": {"ref": "deflection_rate"}`. Supply the value, bounds,
 and evidence only in the shared definition. The sensitivity analysis varies
-all references together in one row. The floor case chooses the adverse bound
-from their combined effect. Two inline declarations remain independent even
-when they use the same name.
+all references together in one row. The swing spans the smallest to largest
+NPV across low, base and high. The floor compares the base, every individual
+bound and the combined stress scenario using each input's lower-NPV bound.
+Two inline declarations remain independent even when they use the same name.
 
 For Python scenario overrides, setting one reference in `npv_with`,
 `benefit_flows`, or `net_flows` updates every use. Conflicting overrides of the

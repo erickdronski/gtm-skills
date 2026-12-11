@@ -4,6 +4,15 @@ All notable changes to this project are documented here. Format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); versions follow
 [semantic versioning](https://semver.org/spec/v2.0.0.html).
 
+## [Unreleased]
+
+- Value-case sensitivity now includes the base in the NPV swing. Equal
+  endpoint values can still move a project from a gain to a loss.
+- The floor uses the lowest NPV across the base, individual bounds and
+  combined stress case. The JSON includes the selected scenario and overrides.
+- Markdown now carries the benefit basis when supplied. The Northwind
+  walkthrough shows how to test the deflection rate at break-even.
+
 ## [0.4.3] — 2026-12-02
 
 - The Markdown and HTML business cases now show cumulative ROI alongside NPV,

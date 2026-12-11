@@ -235,6 +235,68 @@ class TestSensitivity(unittest.TestCase):
         self.assertEqual(swings, sorted(swings, reverse=True))
 
 
+class TestStressScenarios(unittest.TestCase):
+    def make_case(self, formula, *names):
+        spec = one_year_spec(900)
+        driver = spec["drivers"][0]
+        driver["formula"] = formula
+        driver["inputs"] = {
+            name: {
+                "value": 0.5,
+                "low": 0.25,
+                "high": 0.75,
+                "confidence": "assumption",
+                "source": "Adoption range in the pilot readout, table 3",
+            }
+            for name in names
+        }
+        return validate_spec(spec)
+
+    def test_equal_endpoints_can_both_reverse_the_decision(self):
+        # A mix-dependent benefit peaks at 1,000 and falls to 750 at either bound.
+        case = self.make_case("4000 * x * (1 - x)", "x")
+        (row,) = case.sensitivity()
+        self.assertEqual(
+            (case.npv_with(), row["npv_low"], row["npv_high"]), (100, -150, -150)
+        )
+        self.assertEqual(row["swing"], 250)
+        self.assertTrue(row["flips_decision"])
+        for text in (case.to_markdown(), case.to_html()):
+            self.assertIn("moves NPV by $250", text)
+
+    def test_base_is_worse_than_either_bound(self):
+        # At base the benefit is 800. Both endpoints increase it to 1,050.
+        case = self.make_case("800 + 4000 * (x - 0.5)**2", "x")
+        floor = case.floor_case()
+        self.assertEqual(floor["npv"], -100)
+        self.assertEqual(floor["delta_vs_base"], 0)
+        self.assertIsNone(floor["payback_periods"])
+        self.assertFalse(floor["still_positive"])
+        self.assertEqual(floor["overrides"], {})
+        for text in (case.to_markdown(), case.to_html()):
+            self.assertIn("Lowest tested scenario: base case", text)
+            self.assertIn(valuecase.FLOOR_FAILS, text)
+
+    def test_combined_bounds_can_cancel_a_known_loss(self):
+        # Moving both by the same amount restores balance, moving one costs 250.
+        case = self.make_case("1000 - 4000 * (x - y)**2", "x", "y")
+        floor = case.to_dict()["floor_case"]
+        self.assertEqual(floor["npv"], -150)
+        self.assertEqual(floor["delta_vs_base"], -250)
+        self.assertEqual(case.npv_with(floor["overrides"]), -150)
+        self.assertIsNone(floor["payback_periods"])
+        for text in (case.to_markdown(), case.to_html()):
+            self.assertIn("Lowest tested scenario: d1 / x at 0.25", text)
+            self.assertIn(valuecase.FLOOR_FAILS, text)
+
+    def test_combined_downside_retains_its_own_payback(self):
+        case = self.make_case("1000 + 100 * (x + y)", "x", "y")
+        floor = case.floor_case()
+        self.assertEqual(floor["npv"], 150)
+        self.assertEqual(floor["overrides"], {"d1": {"x": 0.25, "y": 0.25}})
+        self.assertAlmostEqual(floor["payback_periods"], 900 / 1050)
+
+
 class TestBriefSaysWhatItLeavesOut(unittest.TestCase):
     """The markdown brief lists at most 12 rows per table and counts the rest."""
 
@@ -600,6 +662,25 @@ class TestShippedExample(unittest.TestCase):
         top = self.case.sensitivity()[0]
         self.assertTrue(top["flips_decision"])
         self.assertEqual(top["input"], "deflection_rate")
+
+    def test_default_brief_distinguishes_capacity_from_cash_savings(self):
+        basis = self.case.meta["benefit_basis"]
+        self.assertIn("capacity to absorb growth", basis)
+        for text in (self.case.to_markdown(), self.case.to_html()):
+            self.assertIn(basis, text)
+
+    def test_example_decision_threshold(self):
+        # The shared rate enters both drivers linearly. These are the two
+        # scenarios a reader can reproduce by editing the starter spec.
+        def at(rate):
+            return self.case.npv_with({"deflection": {"deflection_rate": rate}})
+
+        low, high = at(0.13), at(0.14)
+        self.assertAlmostEqual(low, -6081.57, places=2)
+        self.assertAlmostEqual(high, 16173.35, places=2)
+        threshold = 0.13 + 0.01 * (-low) / (high - low)
+        self.assertAlmostEqual(threshold, 0.1327326842)
+        self.assertAlmostEqual(at(threshold), 0)
 
     def test_deflection_sensitivity_changes_both_ticket_populations(self):
         rows = [r for r in self.case.sensitivity() if r["input"] == "deflection_rate"]

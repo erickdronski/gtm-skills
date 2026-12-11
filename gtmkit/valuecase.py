@@ -50,9 +50,9 @@ Design choices worth knowing about:
   value. Conflating them hides which one you are actually arguing about.
 * **Sensitivity is one-at-a-time.** Each ranged input is swung to its low and
   high at all of its explicit references while everything else holds at base.
-  The tornado reports these individual changes. A simultaneous adverse-bound
-  scenario is reported separately as the floor.
-  This is a stress test, not a global minimum for interacting inputs.
+  The floor is the lowest NPV observed across the base, the individual
+  changes and the combined stress scenario. Interactions can produce lower
+  values elsewhere in the ranges.
 """
 
 from __future__ import annotations
@@ -92,15 +92,14 @@ NO_RANGE_NOTE = (
     "reader to invent their own."
 )
 FLOOR_NOTE = (
-    "Every ranged input simultaneously at its unfavorable bound. This is a "
-    "stress test, not a forecast or a guaranteed minimum. Bounds are selected "
-    "one at a time against the base; interactions and non-monotonic formulas "
-    "may produce worse outcomes within the ranges."
+    "The floor is the lowest NPV observed at base, at each bound tested "
+    "individually, or with the lower-NPV bounds applied together. Interacting "
+    "inputs or nonlinear formulas may produce worse outcomes elsewhere."
 )
 # (verdict, what to do with it). The markdown bolds the verdict.
 FLOOR_HOLDS = (
-    "The case still clears zero even at the floor.",
-    " That is the strongest sentence available here — lead with it.",
+    "NPV stays positive in the tested scenarios.",
+    " Check the ranges and interactions before relying on that result.",
 )
 # The other side of the same test (floor NPV > 0), so it holds for a floor of
 # exactly zero as well as a negative one.
@@ -350,7 +349,8 @@ class ValueCase:
                 "high": high,
                 "npv_low": npv_low,
                 "npv_high": npv_high,
-                "swing": abs(npv_high - npv_low),
+                # Both endpoints can move the decision in the same direction.
+                "swing": max(base, npv_low, npv_high) - min(base, npv_low, npv_high),
                 "downside": min(npv_low, npv_high, base) - base,
                 "upside": max(npv_low, npv_high, base) - base,
                 "flips_decision": any(
@@ -367,26 +367,39 @@ class ValueCase:
         return rows
 
     def floor_case(self) -> Dict[str, Any]:
-        """Every ranged input simultaneously at its unfavorable bound.
-
-        Reported separately from the tornado because compounding every downside
-        at once is not a forecast — it is a stress test. Bounds are selected
-        one at a time against the base, so interactions or non-monotonic
-        formulas can have lower values elsewhere in the declared ranges.
-        """
-        overrides: Dict[str, Dict[str, float]] = {}
+        """Return the lowest tested NPV and its matching cash-flow scenario."""
+        combined: Dict[str, Dict[str, float]] = {}
         base = self.npv_with()
+        lowest = base
+        overrides: Dict[str, Dict[str, float]] = {}
+        scenario = "base case"
         for row in self.sensitivity():
-            worst = row["low"] if row["npv_low"] <= row["npv_high"] else row["high"]
-            overrides.setdefault(row["driver_id"], {})[row["input"]] = worst
+            driver, name = row["driver_id"], row["input"]
+            bound = "low" if row["npv_low"] <= row["npv_high"] else "high"
+            value = row[bound]
+            combined.setdefault(driver, {})[name] = value
+            if row["npv_" + bound] < lowest:
+                lowest = row["npv_" + bound]
+                overrides = {driver: {name: value}}
+                scenario = "%s / %s at %s" % (driver, name, fmt_multiple(value))
+
+        # Simultaneous changes can offset each other. Keep an observed loss
+        # even if the combined case recovers, including its actual payback.
+        combined_npv = self.npv_with(combined)
+        if combined_npv < lowest:
+            lowest = combined_npv
+            overrides = combined
+            scenario = "combined bounds"
         flows = self.net_flows(overrides)
         return {
-            "npv": finance.npv(self.discount_rate, flows),
+            "scenario": scenario,
+            "overrides": overrides,
+            "npv": lowest,
             "payback_periods": finance.discounted_payback_period(
                 self.discount_rate, flows
             ),
-            "delta_vs_base": finance.npv(self.discount_rate, flows) - base,
-            "still_positive": finance.npv(self.discount_rate, flows) > 0,
+            "delta_vs_base": lowest - base,
+            "still_positive": lowest > 0,
         }
 
     def evidence(self) -> Dict[str, Any]:
@@ -544,6 +557,9 @@ class ValueCase:
         lines.append("")
         lines.append(self.basis())
         lines.append("")
+        if self.meta.get("benefit_basis"):
+            lines.append("**Benefit basis:** %s" % self.meta["benefit_basis"])
+            lines.append("")
 
         # Headline metrics first: a reader who stops after this block should
         # still have the decision-relevant facts.
@@ -651,8 +667,8 @@ class ValueCase:
         lines.append("## What would have to be true")
         lines.append("")
         lines.append(
-            "Each row swings one input across its stated range while everything "
-            "else holds at base. Sorted by how much the decision moves."
+            "Each row tests one input at its low and high bounds while everything "
+            "else holds at base. Ranked by the NPV span across low, base and high."
         )
         lines.append("")
         sensitivity = self.sensitivity()
@@ -692,6 +708,7 @@ class ValueCase:
         lines.append("")
         lines.append(FLOOR_NOTE)
         lines.append("")
+        lines.append("- Lowest tested scenario: %s" % floor["scenario"])
         lines.append(
             "- NPV at the floor: **%s** (%s vs base)"
             % (

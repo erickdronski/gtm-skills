@@ -581,8 +581,8 @@ def _sensitivity(
         out.append('<p class="lede">%s</p>\n</section>\n' % _e(NO_RANGE_NOTE))
         return "".join(out)
     out.append(
-        '<p class="lede">Each bar swings one input across its stated range while '
-        "everything else holds at base. Sorted by how much the decision moves.</p>\n"
+        '<p class="lede">Each bar tests one input at its low and high bounds while '
+        "everything else holds at base. Ranked by the NPV span across low, base and high.</p>\n"
     )
     out.append(_tornado(rows, data["summary"]["npv"], money, labels))
     table_rows = [
@@ -1197,11 +1197,13 @@ def _floor(data: Mapping[str, Any], money: _Money) -> str:
     return (
         '<section class="floor%s" aria-labelledby="h-floor">\n<h2 id="h-floor">Floor case</h2>\n'
         '<p class="lede tight">%s</p>\n<ul>\n'
+        "<li>Lowest tested scenario: %s</li>\n"
         "<li>NPV at the floor: <b>%s</b> (%s vs base)</li>\n"
         "<li>Discounted payback at the floor: %s</li>\n<li>%s</li>\n</ul>\n</section>\n"
         % (
             " holds" if holds else "",
             _e(FLOOR_NOTE),
+            _e(floor["scenario"]),
             _e(money(floor["npv"])),
             _e(money(floor["delta_vs_base"])),
             _e(fmt_periods(floor["payback_periods"])),

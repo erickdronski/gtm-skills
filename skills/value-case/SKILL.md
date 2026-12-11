@@ -135,12 +135,12 @@ When two drivers use the same assumption, declare it once in `shared_inputs`
 and reference it from both formulas. For example, raising ticket deflection
 also reduces the volume available for handling-time savings.
 
-**The floor case.** Every ranged input at its unfavorable bound simultaneously.
-If the case still clears zero at the floor, that is the strongest sentence
-available to you and it should be in the first paragraph. If it does not, say
-so and name what has to hold. Bounds are selected one at a time against the
-base, so interacting or non-monotonic formulas can be worse elsewhere in the
-ranges; this stress scenario is not a guaranteed minimum.
+**The floor case.** Report the lowest NPV observed at the base, at either
+bound for each input separately, and with the lower-NPV bounds applied
+together. Identify which scenario produced it. A positive floor only covers
+the scenarios tested. If the model includes a pricing tier, a capacity limit
+or interacting inputs, check other plausible combinations and both sides of
+any threshold before making a recommendation.
 
 ### 5. Write the narrative around the model
 
