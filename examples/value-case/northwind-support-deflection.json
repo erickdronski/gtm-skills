@@ -19,6 +19,7 @@
     },
     "deflection_rate": {
       "value": 0.18,
+      "unit": "fraction",
       "confidence": "assumption",
       "source": "Three reference customers with comparable ticket mix reported 14%, 19%, and 24% in their first full year; midpoint taken and rounded down",
       "low": 0.1,
@@ -99,6 +100,7 @@
         },
         "attrition_reduction": {
           "value": 0.04,
+          "unit": "fraction",
           "confidence": "assumption",
           "source": "Northwind's exit interviews name repetitive ticket volume as the top driver in 31% of CX departures; a 4 point reduction assumes roughly one in eight of those departures is avoided",
           "low": 0.0,

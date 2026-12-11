@@ -33,7 +33,7 @@ import math
 from html import escape
 from typing import Any, Dict, Iterable, List, Mapping, Optional, Sequence, Tuple
 
-from . import __version__, finance
+from . import __version__, _switching, finance
 from .fmt import currency_symbol, fmt_currency, fmt_multiple, fmt_pct, fmt_periods
 from .valuecase import (
     FLOOR_FAILS,
@@ -582,7 +582,7 @@ def _sensitivity(
         return "".join(out)
     out.append(
         '<p class="lede">Each bar tests one input at its low and high bounds while '
-        "everything else holds at base. Ranked by the NPV span across low, base and high.</p>\n"
+        "everything else holds at base. %s</p>\n" % _e(_switching.NOTE)
     )
     out.append(_tornado(rows, data["summary"]["npv"], money, labels))
     table_rows = [
@@ -593,7 +593,7 @@ def _sensitivity(
             _e(_range_text(row["low"], row["high"])),
             _e(money(row["npv_low"])),
             _e(money(row["npv_high"])),
-            "yes" if row["flips_decision"] else "no",
+            _e(_switching.describe(row["break_even"])),
         ]
         for row in rows
     ]
@@ -606,7 +606,7 @@ def _sensitivity(
                 ("Range", "nowrap"),
                 ("NPV at low", "n"),
                 ("NPV at high", "n"),
-                ("Flips decision", ""),
+                ("NPV within range", ""),
             ],
             table_rows,
         )
@@ -747,7 +747,7 @@ def _tornado(
             flag = (
                 '<div class="flag"><svg viewBox="0 0 12 12" aria-hidden="true" '
                 'focusable="false"><path d="M6 1 11.5 11H.5z"/></svg>'
-                "Crosses break-even inside its range</div>"
+                "Decision changes in range</div>"
             )
         body.append(
             '<div class="t-row">\n<div class="t-name"><code>%s</code><span>%s</span>'
@@ -767,7 +767,7 @@ def _tornado(
                 name,
                 money(row["npv_low"]),
                 money(row["npv_high"]),
-                ", crosses break-even" if row["flips_decision"] else "",
+                ", decision changes in range" if row["flips_decision"] else "",
             )
         )
 

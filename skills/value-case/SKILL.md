@@ -128,15 +128,18 @@ the answer most. If any number deserves a week of measurement before the
 decision, it is that one. Recommending that measurement is often more valuable
 to the customer than the model itself.
 
-**Whether any input flips the decision.** An input that turns NPV negative at
-either bound is the real subject of the meeting. Lead with it.
+**Where the decision changes.** Read the NPV threshold in the sensitivity
+table and state which other inputs stayed at base. If there are two crossings,
+report both and say which interval earns a positive return. Test discrete
+tiers and unresolved cases manually. Use the full JSON values to check the
+decision near a rounded threshold.
 
 When two drivers use the same assumption, declare it once in `shared_inputs`
 and reference it from both formulas. For example, raising ticket deflection
 also reduces the volume available for handling-time savings.
 
 **The floor case.** Report the lowest NPV observed at the base, at either
-bound for each input separately, and with the lower-NPV bounds applied
+bound or quadratic turning point for each input separately, and with the lower-NPV bounds applied
 together. Identify which scenario produced it. A positive floor only covers
 the scenarios tested. If the model includes a pricing tier, a capacity limit
 or interacting inputs, check other plausible combinations and both sides of
@@ -202,4 +205,5 @@ agrees.
 complete, internally consistent case: three drivers of varying strength, a
 deliberately weak third driver bounded at zero, real cost lines including
 customer-side effort, and a top assumption that flips the decision at its low
-bound. Run it to see the full output shape before writing your own.
+bound. At the base assumptions, deflection breaks even at about 13.27%. If
+only 0.8 minutes are saved per retained ticket, it rises to 17.44%.

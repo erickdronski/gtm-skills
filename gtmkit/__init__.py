@@ -51,7 +51,7 @@ Every CLI is invoked the same way::
 or, after ``pip install``, as ``gtmkit <module> --help``.
 """
 
-__version__ = "0.4.3"
+__version__ = "0.5.0"
 
 __all__ = [
     "cli",

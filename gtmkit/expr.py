@@ -237,3 +237,37 @@ def referenced_names(expression: str) -> Dict[str, None]:
 
     visit(tree)
     return names
+
+
+def degree_bound(expression: str, varying: set[str]) -> int:
+    """Bound polynomial degree in one input, counting all its local aliases.
+
+    A result above two also covers expressions that may jump or have poles.
+    This classifies an already validated AST without executing any part of it.
+    """
+
+    def degree(node: ast.AST) -> int:
+        if isinstance(node, ast.Name):
+            return int(node.id in varying)
+        if isinstance(node, ast.UnaryOp):
+            return degree(node.operand)
+        if isinstance(node, ast.BinOp):
+            left, right = degree(node.left), degree(node.right)
+            if left == right == 0:
+                return 0
+            if isinstance(node.op, (ast.Add, ast.Sub)):
+                return max(left, right)
+            if isinstance(node.op, ast.Mult):
+                return left + right
+            if isinstance(node.op, ast.Div) and right == 0:
+                return left
+            if (
+                isinstance(node.op, ast.Pow)
+                and isinstance(node.right, ast.Constant)
+                and node.right.value in (1, 2)
+            ):
+                return left * int(node.right.value)
+            return 3
+        return 3 if any(degree(part) for part in ast.iter_child_nodes(node)) else 0
+
+    return degree(ast.parse(expression, mode="eval").body)
